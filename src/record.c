@@ -1,7 +1,7 @@
 #include "record.h"
 #include <string.h>
 #include <stdio.h>
-/*¼ì²é×Ö·û´®ÊÇ·ñÎª¿Õ*/
+/*æ£€æŸ¥å­—ç¬¦ä¸²æ˜¯å¦ä¸ºç©º*/
 static int is_valid_str(const char *s, int max_len)
 {
     if (!s || max_len <= 0)
@@ -11,7 +11,7 @@ static int is_valid_str(const char *s, int max_len)
         len++;
     return (len > 0 && len < max_len);
 }
-/*¼ì²éÈÕÆÚ£¬°üº¬ÈòÄêÅĞ¶Ï*/
+/*æ£€æŸ¥æ—¥æœŸï¼ŒåŒ…å«é—°å¹´åˆ¤æ–­*/
 static int is_valid_date(const char *date)
 {
     if (!date || strlen(date) != 10)
@@ -39,15 +39,15 @@ static int is_valid_date(const char *date)
     return d <= days[m - 1];
 }
 
-/*Í³Ò»¼ì²é*/
+/*ç»Ÿä¸€æ£€æŸ¥*/
 ResultCode record_validate(const CatchRecord *rec)
 {
     if (!rec)
         return RESULT_ERR_ARG;
     if (rec->weight <= 0)
-        return RESULT_ERR_INVALID; // ÖØÁ¿´óÓÚ0
+        return RESULT_ERR_INVALID; // é‡é‡å¤§äº0
     if (rec->price <= 0)
-        return RESULT_ERR_INVALID; // µ¥¼ÛºÏ·¨£¨Ò»°ã>0£©
+        return RESULT_ERR_INVALID; // å•ä»·åˆæ³•ï¼ˆä¸€èˆ¬>0ï¼‰
     if (!is_valid_str(rec->boat_id, MAX_ID_LEN))
         return RESULT_ERR_INVALID;
     if (!is_valid_str(rec->species, MAX_SPECIES_LEN))
@@ -58,7 +58,7 @@ ResultCode record_validate(const CatchRecord *rec)
         return RESULT_ERR_INVALID;
     return RESULT_OK;
 }
-/*²é*/
+/*æŸ¥*/
 int record_find_by_id(const CatchRecord records[], int count, int id)
 {
     if (!records || count < 0)
@@ -70,18 +70,18 @@ int record_find_by_id(const CatchRecord records[], int count, int id)
     }
     return -1;
 }
-/*Ôö*/
+/*å¢*/
 ResultCode record_add(CatchRecord records[], int *count, CatchRecord new_rec, int *out_new_id)
 {
     if (!records || !count || !out_new_id)
         return RESULT_ERR_ARG;
     if (*count >= MAX_RECORD)
         return RESULT_ERR_FULL;
-    // ÏÈĞ£Ñé£¬Ê§°Ü²»¸ÄÊı×é
+    // å…ˆæ ¡éªŒï¼Œå¤±è´¥ä¸æ”¹æ•°ç»„
     ResultCode rc = record_validate(&new_rec);
     if (rc != RESULT_OK)
         return rc;
-    // ×Ô¶¯·ÖÅä±àºÅ£º±ÈÈçÕÒµ±Ç°×î´óID+1£¬»òÕßÓÃ count+1
+    // è‡ªåŠ¨åˆ†é…ç¼–å·ï¼šæ¯”å¦‚æ‰¾å½“å‰æœ€å¤§ID+1ï¼Œæˆ–è€…ç”¨ count+1
     int max_id = 0;
     for (int i = 0; i < *count; i++)
     {
@@ -94,7 +94,7 @@ ResultCode record_add(CatchRecord records[], int *count, CatchRecord new_rec, in
     *out_new_id = new_rec.id;
     return RESULT_OK;
 }
-/*É¾*/
+/*åˆ */
 ResultCode record_delete(CatchRecord records[], int *count, int id)
 {
     if (!records || !count || *count < 0 || *count > MAX_RECORD)
@@ -108,7 +108,7 @@ ResultCode record_delete(CatchRecord records[], int *count, int id)
     records[*count] = (CatchRecord){0};
     return RESULT_OK;
 }
-/*¸Ä*/
+/*æ”¹*/
 ResultCode record_modify(CatchRecord records[], int count, int id, CatchRecord modified_rec)
 {
     if (!records || count < 0 || count > MAX_RECORD)
