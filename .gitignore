@@ -4,3 +4,8 @@
 Output-Mac/
 *.yml
 *.plist
+CMakePresets.json
+*.bak
+out/
+CMakeLists.txt
+.vscode/c_cpp_properties.json
