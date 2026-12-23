@@ -9,3 +9,4 @@ CMakePresets.json
 out/
 CMakeLists.txt
 .vscode/c_cpp_properties.json
+*.o
