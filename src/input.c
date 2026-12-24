@@ -338,7 +338,7 @@ INPUTSTATUS input_read_catch_record(CatchRecord *rec)
 
         INPUTSTATUS st;
 
-        st = input_read_text("渔船编号: ", rec->boat_id, MAX_ID_LEN);
+        st = input_read_text("渔船编号: ", rec->vessel_id, MAX_ID_LEN);
         if (st != INPUT_OK)
             return st;
 
@@ -346,15 +346,15 @@ INPUTSTATUS input_read_catch_record(CatchRecord *rec)
         if (st != INPUT_OK)
             return st;
 
-        st = input_read_text("捕捞海域: ", rec->area, MAX_AREA_LEN);
+        st = input_read_text("捕捞海域: ", rec->sea_area, MAX_AREA_LEN);
         if (st != INPUT_OK)
             return st;
 
-        st = input_read_positive_double("重量(吨,>0): ", &rec->weight);
+        st = input_read_positive_double("重量(吨,>0): ", &rec->weight_kg);
         if (st != INPUT_OK)
             return st;
 
-        st = input_read_positive_double("单价(元/吨,>0): ", &rec->price);
+        st = input_read_positive_double("单价(元/吨,>0): ", &rec->unit_price);
         if (st != INPUT_OK)
             return st;
 

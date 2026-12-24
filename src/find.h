@@ -18,7 +18,7 @@ typedef enum{
 }FindField;
 
 //按编号顺序查找，不改records、文件
-FindResult find_by_id(const CatchRecord records[],int id,
+FindResult find_by_id(const CatchRecord records[],int count,int id,
                       const CatchRecord **out_record);
 
 //按field筛选:

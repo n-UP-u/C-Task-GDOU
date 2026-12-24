@@ -1,18 +1,10 @@
 #ifndef STORAGE_H
 #define STORAGE_H
-#define MAX_RECORD 200
+
+#include "record.h"
+
 #define COL_COUNT 7
 #define STORAGE_FILE "data/catches.csv"
-typedef struct
-{
-    int data_id;
-    char boat_id[32];
-    char species[32];
-    char sea_area[32];
-    double weight;
-    double price;
-    char date[11];
-} CatchRecord;
 #define STORAGE_OK 0
 #define ERR_FILE_NOT_EXIST 1
 #define ERR_HEADER_MISMATCH 2

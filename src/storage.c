@@ -95,12 +95,12 @@ int storage_load(const char *path, CatchRecord *records, int *out_cnt, int *err_
     while (fgets(buf, sizeof(buf), fp) != NULL)
     {
         int data_id;
-        char boat_id[32];
-        char species[32];
-        char sea_area[32];
+        char boat_id[MAX_ID_LEN];
+        char species[MAX_SPECIES_LEN];
+        char area[MAX_AREA_LEN];
         double weight;
         double price;
-        char date[11];
+        char date[MAX_DATE_LEN];
         char extra;
         int fields;
         if (strchr(buf, '\n') == NULL && !feof(fp))
@@ -122,30 +122,34 @@ int storage_load(const char *path, CatchRecord *records, int *out_cnt, int *err_
             fclose(fp);
             return ERR_TOO_MANY;
         }
-        fields = sscanf(buf, "%d,%31[^,],%31[^,],%31[^,],%lf,%lf,%10[^,] %c",
-                        &data_id, boat_id, species, sea_area,
+        fields = sscanf(buf, "%d,%19[^,],%19[^,],%49[^,],%lf,%lf,%10[^,] %c",
+                        &data_id, boat_id, species, area,
                         &weight, &price, date, &extra);
         trim_whitespace(boat_id);
         trim_whitespace(species);
-        trim_whitespace(sea_area);
+        trim_whitespace(area);
         trim_whitespace(date);
         if (fields != COL_COUNT ||
-            boat_id[0] == '\0' ||
-            species[0] == '\0' ||
-            sea_area[0] == '\0' ||
+            data_id <= 0 ||
             !valid_date(date))
         {
             *err_line = line_now;
             fclose(fp);
             return ERR_COL_COUNT;
         }
-        records[*out_cnt].data_id = data_id;
-        strcpy(records[*out_cnt].boat_id, boat_id);
+        records[*out_cnt].id = data_id;
+        strcpy(records[*out_cnt].vessel_id, boat_id);
         strcpy(records[*out_cnt].species, species);
-        strcpy(records[*out_cnt].sea_area, sea_area);
-        records[*out_cnt].weight = weight;
-        records[*out_cnt].price = price;
-        strcpy(records[*out_cnt].date, date);
+        strcpy(records[*out_cnt].sea_area, area);
+        records[*out_cnt].weight_kg = weight;
+        records[*out_cnt].unit_price = price;
+        strcpy(records[*out_cnt].catch_date, date);
+        if (record_validate(&records[*out_cnt]) != RESULT_OK)
+        {
+            *err_line = line_now;
+            fclose(fp);
+            return ERR_COL_COUNT;
+        }
         (*out_cnt)++;
         line_now++;
     }
@@ -184,13 +188,13 @@ int storage_save(const char *path, const CatchRecord *records, int cnt)
     for (int i = 0; i < cnt; i++)
     {
         if (fprintf(fp, "%d,%s,%s,%s,%.2f,%.2f,%s\n",
-                    records[i].data_id,
-                    records[i].boat_id,
+                    records[i].id,
+                    records[i].vessel_id,
                     records[i].species,
                     records[i].sea_area,
-                    records[i].weight,
-                    records[i].price,
-                    records[i].date) < 0)
+                    records[i].weight_kg,
+                    records[i].unit_price,
+                    records[i].catch_date) < 0)
         {
             fclose(fp);
             remove(tmp_path);

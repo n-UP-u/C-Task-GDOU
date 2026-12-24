@@ -1,31 +1,444 @@
-// #include <gtk/gtk.h>
-
-// static void activate(GtkApplication *app, gpointer user_data)
-// {
-//     GtkWidget *win = gtk_application_window_new(app);
-//     gtk_window_set_title(GTK_WINDOW(win), "我的页面");
-//     gtk_window_set_default_size(GTK_WINDOW(win), 400, 300);
-//     gtk_window_present(GTK_WINDOW(win));
-// }
-
-// int main(int argc, char **argv)
-// {
-//     GtkApplication *app = gtk_application_new("com.test.mypage", G_APPLICATION_DEFAULT_FLAGS);
-//     g_signal_connect(app, "activate", G_CALLBACK(activate), NULL);
-//     int s = g_application_run(G_APPLICATION(app), argc, argv);
-//     g_object_unref(app);
-//     return s;
-// }
-
 #include <stdio.h>
-#include <gui.c>
-#include <record.c>
-#include <input.c>
-#include <find.c>
-#include <storage.c>
+#include <string.h>
+
+#ifdef _WIN32
+#include <direct.h>
+#else
+#include <unistd.h>
+#endif
+#include <sys/stat.h>
+
+#include "calculate.h"
+#include "find.h"
+#include "gui.h"
+#include "input.h"
+#include "record.h"
+#include "storage.h"
+
+#define DATA_FILE "data/catches.csv"
+#define SHOW_LINE_SIZE 384
+
+static CatchRecord records[MAX_RECORDS];
+static int record_count = 0;
+static int dirty = 0;
+static char data_path[1024];
+
+static int directory_exists(const char *path)
+{
+    struct stat st;
+    if (stat(path, &st) != 0)
+        return 0;
+#ifdef S_ISDIR
+    return S_ISDIR(st.st_mode);
+#else
+    return (st.st_mode & S_IFMT) == S_IFDIR;
+#endif
+}
+
+/* 从当前目录向上查找 data/，这样从构建目录启动也能找到仓库数据。 */
+static void resolve_data_path(char *out, size_t out_size)
+{
+    char cwd[1024];
+    char cur[1024];
+
+    if (getcwd(cwd, sizeof(cwd)) == NULL)
+    {
+        snprintf(out, out_size, "%s", DATA_FILE);
+        return;
+    }
+    strncpy(cur, cwd, sizeof(cur) - 1);
+    cur[sizeof(cur) - 1] = '\0';
+    for (int depth = 0; depth < 16; depth++)
+    {
+        char candidate[1400];
+        snprintf(candidate, sizeof(candidate), "%s/data", cur);
+        if (directory_exists(candidate))
+        {
+            snprintf(out, out_size, "%s/catches.csv", candidate);
+            return;
+        }
+        char *slash = strrchr(cur, '/');
+        char *backslash = strrchr(cur, '\\');
+        if (backslash != NULL && (slash == NULL || backslash > slash))
+            slash = backslash;
+        if (slash == NULL)
+            break;
+        if (slash == cur)
+            cur[1] = '\0';
+        else
+            *slash = '\0';
+    }
+    snprintf(out, out_size, "%s", DATA_FILE);
+}
+
+static const char *storage_error_text(int code)
+{
+    switch (code)
+    {
+    case STORAGE_OK: return "成功";
+    case ERR_FILE_NOT_EXIST: return "文件不存在";
+    case ERR_HEADER_MISMATCH: return "表头不匹配";
+    case ERR_COL_COUNT: return "列数或字段格式错误";
+    case ERR_OPEN_SAVE: return "无法打开保存文件";
+    case ERR_WRITE: return "写入文件失败";
+    case ERR_BAD_ARG: return "参数无效";
+    case ERR_TOO_MANY: return "记录数超过上限";
+    case ERR_READ: return "读取文件失败";
+    default: return "未知错误";
+    }
+}
+
+static int save_to(const char *path)
+{
+    int rc = storage_save(path, records, record_count);
+    if (rc == STORAGE_OK)
+    {
+        dirty = 0;
+        return 1;
+    }
+    char msg[1400];
+    snprintf(msg, sizeof(msg), "保存失败：%s（%s）", path, storage_error_text(rc));
+    gui_show_failure(msg);
+    return 0;
+}
+
+static void commit(const char *success_msg)
+{
+    dirty = 1;
+    if (save_to(data_path))
+        gui_show_success(success_msg);
+    else
+        gui_show_failure("操作已在内存中生效，但自动保存失败；请使用“保存数据”重试。");
+}
+
+static void show_table(const CatchRecord *const items[], int n, const char *title)
+{
+    static char buffers[MAX_RECORDS][SHOW_LINE_SIZE];
+    const char *lines[MAX_RECORDS];
+
+    for (int i = 0; i < n; i++)
+    {
+        double value = 0.0;
+        calculate_value(items[i], &value);
+        snprintf(buffers[i], SHOW_LINE_SIZE,
+                 "%d | %s | %s | %s | %.2f | %.2f | %s | %.2f",
+                 items[i]->id, items[i]->vessel_id, items[i]->species,
+                 items[i]->sea_area, items[i]->weight_kg, items[i]->unit_price,
+                 items[i]->catch_date, value);
+        lines[i] = buffers[i];
+    }
+    gui_show_result(title, lines, n);
+}
+
+static void show_one(const CatchRecord *rec, const char *title)
+{
+    const CatchRecord *items[1] = {rec};
+    show_table(items, 1, title);
+}
+
+static void show_all_records(void)
+{
+    if (record_count == 0)
+    {
+        gui_show_empty();
+        return;
+    }
+    const CatchRecord *items[MAX_RECORDS];
+    for (int i = 0; i < record_count; i++)
+        items[i] = &records[i];
+    show_table(items, record_count, "全部渔获记录：");
+}
+
+static void add_record(void)
+{
+    CatchRecord rec = {0};
+    int new_id = 0;
+    if (input_read_catch_record(&rec) != INPUT_OK)
+    {
+        gui_show_failure("添加已取消。");
+        return;
+    }
+    ResultCode rc = record_add(records, &record_count, rec, &new_id);
+    if (rc != RESULT_OK)
+    {
+        gui_show_failure(input_result_message(rc));
+        return;
+    }
+    char msg[128];
+    snprintf(msg, sizeof(msg), "添加成功，记录编号：%d。", new_id);
+    commit(msg);
+}
+
+static void query_by_boat(void)
+{
+    char boat[MAX_ID_LEN];
+    const CatchRecord *items[MAX_RECORDS];
+    int n = 0;
+
+    if (input_read_text("请输入渔船编号: ", boat, sizeof(boat)) != INPUT_OK)
+        return;
+    for (int i = 0; i < record_count; i++)
+        if (strcmp(records[i].vessel_id, boat) == 0)
+            items[n++] = &records[i];
+    if (n == 0)
+    {
+        gui_show_no_match();
+        return;
+    }
+    char title[160];
+    snprintf(title, sizeof(title), "按渔船编号“%s”查询结果（%d 条）：", boat, n);
+    show_table(items, n, title);
+}
+
+static void query_by_id(void)
+{
+    int id;
+    const CatchRecord *found = NULL;
+    if (input_read_record_id("请输入记录编号: ", &id) != INPUT_OK)
+        return;
+    if (find_by_id(records, record_count, id, &found) == FIND_OK)
+    {
+        show_one(found, "按编号查询结果：");
+        return;
+    }
+    char msg[128];
+    snprintf(msg, sizeof(msg), "未找到编号为 %d 的记录。", id);
+    gui_show_failure(msg);
+}
+
+static void filter_records(void)
+{
+    int type;
+    char keyword[MAX_AREA_LEN];
+    const CatchRecord *items[MAX_RECORDS];
+    int n = 0;
+
+    if (input_read_menu("筛选方式：1. 按品种  2. 按海域\n请选择(1/2): ",
+                        1, 2, &type) != INPUT_OK)
+        return;
+    if (input_read_text("请输入筛选关键字: ", keyword, sizeof(keyword)) != INPUT_OK)
+        return;
+    FindField field = (type == 1) ? FIND_FIELD_SPECIES : FIND_FIELD_SEA_AREA;
+    FindResult fr = find_filter(records, record_count, field, keyword,
+                                items, MAX_RECORDS, &n);
+    if (fr == FIND_OK)
+    {
+        char title[256];
+        snprintf(title, sizeof(title), "按%s“%s”筛选结果（%d 条）：",
+                 type == 1 ? "品种" : "海域", keyword, n);
+        show_table(items, n, title);
+    }
+    else if (fr == FIND_ERR_NO_MATCH)
+        gui_show_no_match();
+    else
+        gui_show_failure("筛选失败：筛选条件无效或结果数量异常。");
+}
+
+static void sort_and_show(void)
+{
+    const CatchRecord *items[MAX_RECORDS];
+    int n = 0;
+    if (record_count == 0)
+    {
+        gui_show_empty();
+        return;
+    }
+    if (find_sort_by_value(records, record_count, items, MAX_RECORDS, &n) != FIND_OK)
+    {
+        gui_show_failure("排序失败。");
+        return;
+    }
+    show_table(items, n, "按单条货值从高到低排序（货值相同按编号升序）：");
+}
+
+static void show_boat_stats(void)
+{
+    char boat[MAX_ID_LEN];
+    int n = 0;
+    double total = 0.0;
+
+    if (input_read_text("请输入渔船编号: ", boat, sizeof(boat)) != INPUT_OK)
+        return;
+    CalcResult cr = calculate_vessel_total(records, record_count, boat, &n, &total);
+    if (cr == CALC_OK)
+    {
+        char text[512];
+        snprintf(text, sizeof(text), "渔船编号：%s\n记录条数：%d\n总价值：%.2f 元",
+                 boat, n, total);
+        gui_show_stats(text);
+    }
+    else if (cr == CALC_ERR_NO_RECORD)
+        gui_show_no_match();
+    else
+        gui_show_failure("统计失败：渔船编号无效或记录数量异常。");
+}
+
+static void modify_record(void)
+{
+    int id;
+    const CatchRecord *old = NULL;
+    if (input_read_record_id("请输入要修改的记录编号: ", &id) != INPUT_OK)
+        return;
+    if (find_by_id(records, record_count, id, &old) != FIND_OK)
+    {
+        char msg[128];
+        snprintf(msg, sizeof(msg), "未找到编号为 %d 的记录，无法修改。", id);
+        gui_show_failure(msg);
+        return;
+    }
+    show_one(old, "将修改以下记录，请重新输入全部字段：");
+
+    CatchRecord rec = {0};
+    if (input_read_catch_record(&rec) != INPUT_OK)
+    {
+        gui_show_failure("修改已取消，原记录未改动。");
+        return;
+    }
+    ResultCode rc = record_modify(records, record_count, id, rec);
+    if (rc != RESULT_OK)
+    {
+        gui_show_failure(input_result_message(rc));
+        return;
+    }
+    commit("修改成功，已保存。");
+}
+
+static void delete_record(void)
+{
+    int id;
+    const CatchRecord *old = NULL;
+    char answer[16];
+    if (input_read_record_id("请输入要删除的记录编号: ", &id) != INPUT_OK)
+        return;
+    if (find_by_id(records, record_count, id, &old) != FIND_OK)
+    {
+        char msg[128];
+        snprintf(msg, sizeof(msg), "未找到编号为 %d 的记录，无法删除。", id);
+        gui_show_failure(msg);
+        return;
+    }
+    show_one(old, "将删除以下记录：");
+    if (input_read_text("确认删除？输入 y 确认，其他内容取消: ",
+                        answer, sizeof(answer)) != INPUT_OK)
+        return;
+    if (answer[0] != 'y' && answer[0] != 'Y')
+    {
+        printf("已取消删除。\n");
+        return;
+    }
+    ResultCode rc = record_delete(records, &record_count, id);
+    if (rc != RESULT_OK)
+    {
+        gui_show_failure(input_result_message(rc));
+        return;
+    }
+    commit("删除成功，已保存。");
+}
+
+static void run_record_menu(void)
+{
+    int choice;
+    while (1)
+    {
+        gui_show_record_menu();
+        if (input_read_menu("请选择(0-7)：", REC_EXIT, REC_DELETE, &choice) != INPUT_OK)
+            break;
+        if (choice == REC_EXIT)
+            break;
+        switch (choice)
+        {
+        case REC_SHOW_ALL: show_all_records(); break;
+        case REC_QUERY_BOAT: query_by_boat(); break;
+        case REC_QUERY_ID: query_by_id(); break;
+        case REC_FILTER: filter_records(); break;
+        case REC_SORT: sort_and_show(); break;
+        case REC_MODIFY: modify_record(); break;
+        case REC_DELETE: delete_record(); break;
+        default: break;
+        }
+    }
+}
+
+static void import_csv(void)
+{
+    char path[260];
+    static CatchRecord imported[MAX_RECORDS];
+    int n = 0, err_line = 0;
+
+    if (input_read_text("请输入 CSV 文件路径: ", path, sizeof(path)) != INPUT_OK)
+        return;
+    FILE *fp = fopen(path, "rb");
+    if (fp == NULL)
+    {
+        gui_show_failure("CSV 文件不存在或无法读取，当前数据未改变。");
+        return;
+    }
+    fclose(fp);
+
+    int rc = storage_load(path, imported, &n, &err_line);
+    if (rc != STORAGE_OK)
+    {
+        char msg[512];
+        snprintf(msg, sizeof(msg), "CSV 导入失败：第 %d 行出错（%s），当前数据未改变。",
+                 err_line, storage_error_text(rc));
+        gui_show_failure(msg);
+        return;
+    }
+    memcpy(records, imported, (size_t)n * sizeof(CatchRecord));
+    record_count = n;
+    dirty = 1;
+    gui_show_import_result(path, n, 0);
+    if (!save_to(data_path))
+        gui_show_failure("导入的数据只在内存中，写入默认数据文件失败；请使用“保存数据”重试。");
+}
 
 int main(void)
 {
+    int choice;
+    int err_line = 0;
 
+    gui_init_console();
+    resolve_data_path(data_path, sizeof(data_path));
+    int rc = storage_load(data_path, records, &record_count, &err_line);
+    if (rc != STORAGE_OK)
+    {
+        char msg[1400];
+        snprintf(msg, sizeof(msg),
+                 "启动失败：数据文件 %s 第 %d 行出错（%s）。为避免覆盖原文件，程序已退出。",
+                 data_path, err_line, storage_error_text(rc));
+        gui_show_failure(msg);
+        return 1;
+    }
+
+    while (1)
+    {
+        gui_show_menu();
+        INPUTSTATUS st = input_read_menu("请选择菜单项(0-5)：",
+                                         MENU_EXIT, MENU_IMPORT_CSV, &choice);
+        if (st != INPUT_OK || choice == MENU_EXIT)
+        {
+            if (dirty && !save_to(data_path))
+            {
+                if (st == INPUT_EOF)
+                    return 1;
+                gui_show_failure("退出已取消：还有未保存的修改，请先解决保存问题。");
+                continue;
+            }
+            break;
+        }
+        switch (choice)
+        {
+        case MENU_ADD: add_record(); break;
+        case MENU_RECORD_MANAGE: run_record_menu(); break;
+        case MENU_STAT: show_boat_stats(); break;
+        case MENU_SAVE:
+            if (save_to(data_path))
+                gui_show_success("保存成功。");
+            break;
+        case MENU_IMPORT_CSV: import_csv(); break;
+        default: break;
+        }
+    }
+    printf("已退出。\n");
     return 0;
 }
