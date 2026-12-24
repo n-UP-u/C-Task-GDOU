@@ -4,14 +4,42 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#ifndef ENABLE_VIRTUAL_TERMINAL_PROCESSING
+#define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
+#endif
 #endif
 
 void gui_init_console(void)
 {
 #ifdef _WIN32
+    HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD mode;
+
     SetConsoleOutputCP(65001);  /* 输出使用 UTF-8 */
     SetConsoleCP(65001);        /* 输入也使用 UTF-8 */
+    if (GetConsoleMode(h, &mode)) {
+        SetConsoleMode(h, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+    }
 #endif
+}
+
+int gui_set_text_color(int r, int g, int b)
+{
+    gui_init_console();
+    if (r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255) {
+        return 0;
+    }
+    /* ANSI 24 位真彩色：设置后续输出文字的前景色 */
+    printf("\x1b[38;2;%d;%d;%dm", r, g, b);
+    fflush(stdout);
+    return 1;
+}
+
+void gui_reset_text_color(void)
+{
+    /* 恢复终端默认前景色 */
+    printf("\x1b[0m");
+    fflush(stdout);
 }
 
 static int read_line(const char *prompt, char *buf, int size)
@@ -54,10 +82,11 @@ void gui_show_menu(void)
     gui_init_console();
     printf("\n========== 湛江渔港渔获登记管理系统 ==========\n");
     printf("1. 录入渔获信息\n");
-    printf("2. 记录管理（查询/修改/删除/排序）\n");
+    printf("2. 显示所有信息（查询/修改/删除/排序）\n");
     printf("3. 按渔船编号统计\n");
     printf("4. 保存数据\n");
     printf("5. 从 CSV 文件导入\n");
+    printf("6. 设置\n");
     printf("0. 退出\n");
     printf("==============================================\n");
 }
@@ -66,10 +95,10 @@ int gui_read_menu_choice(void)
 {
     int choice;
     while (1) {
-        if (!read_int("请选择菜单项(0-5)：", &choice)) {
+        if (!read_int("请选择菜单项(0-6)：", &choice)) {
             return -1;
         }
-        if (choice >= MENU_EXIT && choice <= MENU_IMPORT_CSV) {
+        if (choice >= MENU_EXIT && choice <= MENU_SETTINGS) {
             return choice;
         }
         printf("输入无效，请重新选择。\n");
@@ -102,6 +131,39 @@ int gui_read_record_choice(void)
         }
         printf("输入无效，请重新选择。\n");
     }
+}
+
+void gui_show_settings_menu(void)
+{
+    printf("\n---------- 设置 ----------\n");
+    printf("1. 修改字体颜色\n");
+    printf("2. 恢复默认颜色\n");
+    printf("0. 返回主菜单\n");
+    printf("--------------------------\n");
+}
+
+int gui_read_settings_choice(void)
+{
+    int choice;
+    while (1) {
+        if (!read_int("请选择(0-2)：", &choice)) {
+            return -1;
+        }
+        if (choice >= SET_EXIT && choice <= SET_RESET_COLOR) {
+            return choice;
+        }
+        printf("输入无效，请重新选择。\n");
+    }
+}
+
+int gui_input_rgb(int *r, int *g, int *b)
+{
+    if (!read_int("R(0-255)：", r) || *r < 0 || *r > 255 ||
+        !read_int("G(0-255)：", g) || *g < 0 || *g > 255 ||
+        !read_int("B(0-255)：", b) || *b < 0 || *b > 255) {
+        return 0;
+    }
+    return 1;
 }
 
 int gui_input_record(char boat[], int boat_size,

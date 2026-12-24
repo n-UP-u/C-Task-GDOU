@@ -8,6 +8,7 @@
 #define MENU_STAT          3
 #define MENU_SAVE          4
 #define MENU_IMPORT_CSV    5
+#define MENU_SETTINGS      6
 
 /* “显示所有信息”子菜单编号 */
 #define REC_EXIT           0
@@ -19,14 +20,33 @@
 #define REC_MODIFY         6
 #define REC_DELETE         7
 
+/* “设置”子菜单编号 */
+#define SET_EXIT           0
+#define SET_CHANGE_COLOR   1
+#define SET_RESET_COLOR    2
+
 /* Windows 控制台切换为 UTF-8；其他平台为空操作 */
 void gui_init_console(void);
+
+/*
+ * 设置终端文字颜色（真彩色 RGB）。
+ * RGB 由文件模块从配置文件读取，UI 只负责应用。
+ * 返回 1 表示设置成功，0 表示 RGB 不在 0~255 范围内。
+ */
+int  gui_set_text_color(int r, int g, int b);
+void gui_reset_text_color(void);
+
+/* 输入一组 RGB 颜色值，成功返回 1，输入无效返回 0 */
+int  gui_input_rgb(int *r, int *g, int *b);
 
 void gui_show_menu(void);
 int  gui_read_menu_choice(void);
 
 void gui_show_record_menu(void);
 int  gui_read_record_choice(void);
+
+void gui_show_settings_menu(void);
+int  gui_read_settings_choice(void);
 
 /*
  * 输入一条渔获记录的各字段（不含记录编号）。
