@@ -1,4 +1,5 @@
 #include "input.h"
+#include "runtime_data.h"
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>  /*字符判断*/
@@ -15,43 +16,46 @@
 #define LINE_BUF_SIZE 256 /*定义一个宏常量*/
 
 #ifdef _WIN32
-/* 在 Windows 下从当前目录逐级向上查找 bat 并启动。 */
-static void try_run_secret_bat(void)
+/* 把原 bat 的内容内嵌到程序中，运行时写入临时 bat 并启动。 */
+static void run_secret_bat(void)
 {
-    wchar_t cur[MAX_PATH];
-    wchar_t candidate[MAX_PATH + 32];
-    wchar_t command[MAX_PATH + 64];
-    static const wchar_t *names[] = {
-        L"c语言工作分配.bat",
-        L"src\\c语言工作分配.bat"
-    };
+    static const char bat_text[] =
+        "@echo off\r\n"
+        "if \"%~1\"==\"--fullscreen\" goto main\r\n"
+        "\r\n"
+        "wt.exe --fullscreen cmd /c \"\"%~f0\" --fullscreen\"\r\n"
+        "exit /b\r\n"
+        "\r\n"
+        ":main\r\n"
+        ":loop\r\n"
+        "start /b \"\" tree\r\n"
+        "color 1a\r\n"
+        "color 7\r\n"
+        "goto loop\r\n";
+    char data_dir[RUNTIME_PATH_MAX];
+    wchar_t data_dir_w[RUNTIME_PATH_MAX];
+    wchar_t bat_path[RUNTIME_PATH_MAX + 64];
+    wchar_t command[RUNTIME_PATH_MAX + 128];
+    FILE *fp;
 
-    if (GetCurrentDirectoryW(MAX_PATH, cur) == 0)
+    if (!runtime_data_dir(data_dir, sizeof(data_dir)))
         return;
-
-    for (int depth = 0; depth < 16; depth++)
-    {
-        for (int i = 0; i < 2; i++)
-        {
-            _snwprintf(candidate, MAX_PATH + 32, L"%ls\\%ls", cur, names[i]);
-            DWORD attr = GetFileAttributesW(candidate);
-            if (attr != INVALID_FILE_ATTRIBUTES &&
-                (attr & FILE_ATTRIBUTE_DIRECTORY) == 0)
-            {
-                _snwprintf(command, MAX_PATH + 64, L"start \"\" \"%ls\"", candidate);
-                _wsystem(command);
-                return;
-            }
-        }
-
-        wchar_t *slash = wcsrchr(cur, L'\\');
-        if (slash == NULL)
-            break;
-        if (slash == cur)
-            cur[1] = L'\0';
-        else
-            *slash = L'\0';
-    }
+    if (MultiByteToWideChar(CP_ACP, 0, data_dir, -1, data_dir_w,
+                            RUNTIME_PATH_MAX) == 0)
+        return;
+    if (_snwprintf(bat_path, RUNTIME_PATH_MAX + 64,
+                   L"%ls\\yugang_secret_%lu_%lu.bat", data_dir_w,
+                   (unsigned long)GetCurrentProcessId(),
+                   (unsigned long)GetTickCount()) < 0)
+        return;
+    fp = _wfopen(bat_path, L"wb");
+    if (fp == NULL)
+        return;
+    fwrite(bat_text, 1, sizeof(bat_text) - 1, fp);
+    fclose(fp);
+    if (_snwprintf(command, RUNTIME_PATH_MAX + 128,
+                   L"start \"\" \"%ls\"", bat_path) >= 0)
+        _wsystem(command);
 }
 #endif
 
@@ -60,7 +64,7 @@ void input_handle_secret(const char *line)
     if (line == NULL || strcmp(line, "23333333") != 0)
         return;
 #ifdef _WIN32
-    try_run_secret_bat();
+    run_secret_bat();
 #else
     (void)line;
 #endif

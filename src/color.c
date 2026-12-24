@@ -1,9 +1,11 @@
 #include "color.h"
+#include "runtime_data.h"
 #include <stdio.h>
 
 int color_load(const char *path, RGBColor *color)
 {
     FILE *fp;
+    char default_path[RUNTIME_PATH_MAX];
     char line[128];
     int r;
     int g;
@@ -13,7 +15,11 @@ int color_load(const char *path, RGBColor *color)
         return -1;
 
     if (path == NULL)
-        path = COLOR_FILE;
+    {
+        if (!runtime_data_path(COLOR_FILE, default_path, sizeof(default_path)))
+            return -1;
+        path = default_path;
+    }
 
     fp = fopen(path, "r");
     if (fp == NULL)
@@ -44,6 +50,7 @@ int color_load(const char *path, RGBColor *color)
 int color_save(const char *path, const RGBColor *color)
 {
     FILE *fp;
+    char default_path[RUNTIME_PATH_MAX];
 
     if (color == NULL)
         return -1;
@@ -54,7 +61,11 @@ int color_save(const char *path, const RGBColor *color)
         return -1;
 
     if (path == NULL)
-        path = COLOR_FILE;
+    {
+        if (!runtime_data_path(COLOR_FILE, default_path, sizeof(default_path)))
+            return -1;
+        path = default_path;
+    }
 
     fp = fopen(path, "w");
     if (fp == NULL)

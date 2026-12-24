@@ -35,7 +35,7 @@ INPUTSTATUS input_read_catch_record(CatchRecord *rec);
 /* 把 B 的 ResultCode 转成中文提示（方便 A/D 打印） */
 const char *input_result_message(ResultCode rc);
 
-/* 全局神秘数字检测：Windows 下输入 23333333 时尝试运行目录中的 bat */
+/* 全局神秘数字检测：Windows 下输入 23333333 时运行可执行文件旁的 bat */
 void input_handle_secret(const char *line);
 
 #endif      /*防止抄写时编译第二遍，重复编译容易出现错误，endif为保护罩结束标志*/

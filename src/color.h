@@ -1,7 +1,7 @@
 #ifndef COLOR_H
 #define COLOR_H
 
-#define COLOR_FILE "data/theme.txt"
+#define COLOR_FILE "theme.txt"
 
 typedef struct {
     int r;

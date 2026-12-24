@@ -4,7 +4,7 @@
 #include "record.h"
 
 #define COL_COUNT 7
-#define STORAGE_FILE "data/catches.csv"
+#define STORAGE_FILE "catches.csv"
 #define STORAGE_OK 0
 #define ERR_FILE_NOT_EXIST 1
 #define ERR_HEADER_MISMATCH 2

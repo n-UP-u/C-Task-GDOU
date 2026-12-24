@@ -1,4 +1,5 @@
 #include "storage.h"
+#include "runtime_data.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
@@ -58,6 +59,7 @@ static int valid_date(const char *s)
 int storage_load(const char *path, CatchRecord *records, int *out_cnt, int *err_line)
 {
     FILE *fp;
+    char default_path[RUNTIME_PATH_MAX];
     char buf[512];
     int line_now = 2;
     if (out_cnt == NULL || err_line == NULL)
@@ -67,7 +69,11 @@ int storage_load(const char *path, CatchRecord *records, int *out_cnt, int *err_
     if (records == NULL)
         return ERR_BAD_ARG;
     if (path == NULL)
-        path = STORAGE_FILE;
+    {
+        if (!runtime_data_path(STORAGE_FILE, default_path, sizeof(default_path)))
+            return ERR_READ;
+        path = default_path;
+    }
     fp = fopen(path, "r");
     if (fp == NULL)
         return STORAGE_OK;
@@ -165,14 +171,19 @@ int storage_load(const char *path, CatchRecord *records, int *out_cnt, int *err_
 int storage_save(const char *path, const CatchRecord *records, int cnt)
 {
     FILE *fp;
-    char tmp_path[1024];
+    char default_path[RUNTIME_PATH_MAX];
+    char tmp_path[RUNTIME_PATH_MAX + 8];
     int written;
     if (records == NULL || cnt < 0)
         return ERR_BAD_ARG;
     if (cnt > MAX_RECORD)
         return ERR_TOO_MANY;
     if (path == NULL)
-        path = STORAGE_FILE;
+    {
+        if (!runtime_data_path(STORAGE_FILE, default_path, sizeof(default_path)))
+            return ERR_OPEN_SAVE;
+        path = default_path;
+    }
     written = snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", path);
     if (written < 0 || (size_t)written >= sizeof(tmp_path))
         return ERR_OPEN_SAVE;

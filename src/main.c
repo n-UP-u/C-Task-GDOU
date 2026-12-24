@@ -2,90 +2,22 @@
 #include <stdio.h>
 #include <string.h>
 
-#ifdef _WIN32
-#include <direct.h>
-#else
-#include <unistd.h>
-#endif
-#include <sys/stat.h>
-
 #include "calculate.h"
 #include "color.h"
 #include "find.h"
 #include "gui.h"
 #include "input.h"
 #include "record.h"
+#include "runtime_data.h"
 #include "storage.h"
 
-#define DATA_FILE "data/catches.csv"
 #define SHOW_LINE_SIZE 384
 
 static CatchRecord records[MAX_RECORDS];
 static int record_count = 0;
 static int dirty = 0;
-static char data_path[1024];
-static char theme_path[1024];
-
-static int directory_exists(const char *path)
-{
-    struct stat st;
-    if (stat(path, &st) != 0)
-        return 0;
-#ifdef S_ISDIR
-    return S_ISDIR(st.st_mode);
-#else
-    return (st.st_mode & S_IFMT) == S_IFDIR;
-#endif
-}
-
-/* 从当前目录向上查找 data/，这样从构建目录启动也能找到仓库数据。 */
-static void resolve_data_path(char *out, size_t out_size)
-{
-    char cwd[1024];
-    char cur[1024];
-
-    if (getcwd(cwd, sizeof(cwd)) == NULL)
-    {
-        snprintf(out, out_size, "%s", DATA_FILE);
-        return;
-    }
-    strncpy(cur, cwd, sizeof(cur) - 1);
-    cur[sizeof(cur) - 1] = '\0';
-    for (int depth = 0; depth < 16; depth++)
-    {
-        char candidate[1400];
-        snprintf(candidate, sizeof(candidate), "%s/data", cur);
-        if (directory_exists(candidate))
-        {
-            snprintf(out, out_size, "%s/catches.csv", candidate);
-            return;
-        }
-        char *slash = strrchr(cur, '/');
-        char *backslash = strrchr(cur, '\\');
-        if (backslash != NULL && (slash == NULL || backslash > slash))
-            slash = backslash;
-        if (slash == NULL)
-            break;
-        if (slash == cur)
-            cur[1] = '\0';
-        else
-            *slash = '\0';
-    }
-    snprintf(out, out_size, "%s", DATA_FILE);
-}
-
-static void resolve_theme_path(void)
-{
-    char *slash;
-    snprintf(theme_path, sizeof(theme_path), "%s", data_path);
-    slash = strrchr(theme_path, '/');
-    if (slash == NULL)
-        slash = strrchr(theme_path, '\\');
-    if (slash != NULL)
-        strcpy(slash + 1, "theme.txt");
-    else
-        snprintf(theme_path, sizeof(theme_path), "%s", COLOR_FILE);
-}
+static char data_path[RUNTIME_PATH_MAX];
+static char theme_path[RUNTIME_PATH_MAX];
 
 static const char *storage_error_text(int code)
 {
@@ -427,7 +359,7 @@ static void change_theme_color(void)
     RGBColor color = {r, g, b};
     if (color_save(theme_path, &color) != 0)
     {
-        gui_show_failure("保存主题颜色失败，请检查 data 目录是否可写。");
+        gui_show_failure("保存主题颜色失败，请检查可执行文件旁的 data 目录是否可写。");
         return;
     }
     gui_set_color(&color);
@@ -479,8 +411,12 @@ int main(void)
     int err_line = 0;
 
     gui_init_console();
-    resolve_data_path(data_path, sizeof(data_path));
-    resolve_theme_path();
+    if (!runtime_data_path(STORAGE_FILE, data_path, sizeof(data_path)) ||
+        !runtime_data_path(COLOR_FILE, theme_path, sizeof(theme_path)))
+    {
+        gui_show_failure("启动失败：无法创建或访问可执行文件旁的 data 目录。");
+        return 1;
+    }
     RGBColor theme;
     if (color_load(theme_path, &theme) == 0)
         gui_set_color(&theme);
