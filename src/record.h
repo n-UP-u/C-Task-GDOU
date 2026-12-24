@@ -28,6 +28,8 @@ typedef enum
 } ResultCode;
 /*2. 合法性校验函数声明*/
 ResultCode record_validate(const CatchRecord *rec);
+/* 校验日期是否为合法的 YYYY-MM-DD。 */
+int record_is_valid_date(const char *date);
 /*3. 增删改查函数声明*/
 ResultCode record_add(CatchRecord records[], int *count, CatchRecord new_rec, int *out_new_id);
 ResultCode record_delete(CatchRecord records[], int *count, int id);

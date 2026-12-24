@@ -1,16 +1,16 @@
 #include "storage.h"
+#include "config.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 /*
- * CSV 格式：
+ * CSV 列顺序及中文对应：
  * data_id,boat_id,species,sea_area,weight,price,date
- * 1,B01,带鱼,东海,100.00,25.50,2026-12-20
+ * 数据编号,渔船编号,品种,海域,重量(吨),单价(元/吨),捕捞日期
+ * 例如：1,B01,带鱼,东海,100.00,25.50,2026-12-20
  */
 static const char *expected_header =
     "data_id,boat_id,species,sea_area,weight,price,date";
-static const char *expected_header_cn =
-    "数据编号,渔船编号,品种,海域,重量,单价,日期";
 static void trim_whitespace(char *s)
 {
     int i = 0;
@@ -23,41 +23,10 @@ static void trim_whitespace(char *s)
     while (j > 0 && isspace((unsigned char)s[j - 1]))
         s[--j] = '\0';
 }
-static int valid_date(const char *s)
-{
-    int year;
-    int month;
-    int day;
-    int i;
-    if (strlen(s) != 10)
-        return 0;
-    for (i = 0; i < 10; i++)
-    {
-        if (i == 4 || i == 7)
-        {
-            if (s[i] != '-')
-                return 0;
-        }
-        else if (!isdigit((unsigned char)s[i]))
-        {
-            return 0;
-        }
-    }
-    year = (s[0] - '0') * 1000 + (s[1] - '0') * 100 +
-           (s[2] - '0') * 10 + (s[3] - '0');
-    month = (s[5] - '0') * 10 + (s[6] - '0');
-    day = (s[8] - '0') * 10 + (s[9] - '0');
-    if (year < 1900 || year > 2100)
-        return 0;
-    if (month < 1 || month > 12)
-        return 0;
-    if (day < 1 || day > 31)
-        return 0;
-    return 1;
-}
 int storage_load(const char *path, CatchRecord *records, int *out_cnt, int *err_line)
 {
     FILE *fp;
+    char default_path[RUNTIME_PATH_MAX];
     char buf[512];
     int line_now = 2;
     if (out_cnt == NULL || err_line == NULL)
@@ -67,7 +36,11 @@ int storage_load(const char *path, CatchRecord *records, int *out_cnt, int *err_
     if (records == NULL)
         return ERR_BAD_ARG;
     if (path == NULL)
-        path = STORAGE_FILE;
+    {
+        if (!runtime_data_path(STORAGE_FILE, default_path, sizeof(default_path)))
+            return ERR_READ;
+        path = default_path;
+    }
     fp = fopen(path, "r");
     if (fp == NULL)
         return STORAGE_OK;
@@ -85,8 +58,7 @@ int storage_load(const char *path, CatchRecord *records, int *out_cnt, int *err_
         return ERR_HEADER_MISMATCH;
     }
     trim_whitespace(buf);
-    if (strcmp(buf, expected_header) != 0 &&
-        strcmp(buf, expected_header_cn) != 0)
+    if (strcmp(buf, expected_header) != 0)
     {
         fclose(fp);
         *err_line = 1;
@@ -129,9 +101,7 @@ int storage_load(const char *path, CatchRecord *records, int *out_cnt, int *err_
         trim_whitespace(species);
         trim_whitespace(area);
         trim_whitespace(date);
-        if (fields != COL_COUNT ||
-            data_id <= 0 ||
-            !valid_date(date))
+        if (fields != COL_COUNT || data_id <= 0)
         {
             *err_line = line_now;
             fclose(fp);
@@ -165,14 +135,19 @@ int storage_load(const char *path, CatchRecord *records, int *out_cnt, int *err_
 int storage_save(const char *path, const CatchRecord *records, int cnt)
 {
     FILE *fp;
-    char tmp_path[1024];
+    char default_path[RUNTIME_PATH_MAX];
+    char tmp_path[RUNTIME_PATH_MAX + 8];
     int written;
     if (records == NULL || cnt < 0)
         return ERR_BAD_ARG;
     if (cnt > MAX_RECORD)
         return ERR_TOO_MANY;
     if (path == NULL)
-        path = STORAGE_FILE;
+    {
+        if (!runtime_data_path(STORAGE_FILE, default_path, sizeof(default_path)))
+            return ERR_OPEN_SAVE;
+        path = default_path;
+    }
     written = snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", path);
     if (written < 0 || (size_t)written >= sizeof(tmp_path))
         return ERR_OPEN_SAVE;

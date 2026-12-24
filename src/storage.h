@@ -4,7 +4,12 @@
 #include "record.h"
 
 #define COL_COUNT 7
-#define STORAGE_FILE "data/catches.csv"
+#define STORAGE_FILE "catches.csv"
+/*
+ * CSV 列顺序及中文对应：
+ * data_id(数据编号), boat_id(渔船编号), species(品种), sea_area(海域),
+ * weight(重量，吨), price(单价，元/吨), date(捕捞日期，YYYY-MM-DD)
+ */
 #define STORAGE_OK 0
 #define ERR_FILE_NOT_EXIST 1
 #define ERR_HEADER_MISMATCH 2
