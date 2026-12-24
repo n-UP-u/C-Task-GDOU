@@ -1,6 +1,8 @@
 #ifndef GUI_H
 #define GUI_H
 
+#include "color.h"
+
 /* 主菜单编号 */
 #define MENU_EXIT 0
 #define MENU_ADD 1
@@ -8,6 +10,11 @@
 #define MENU_STAT 3
 #define MENU_SAVE 4
 #define MENU_IMPORT_CSV 5
+#define MENU_SETTINGS 6
+
+/* 设置子菜单编号 */
+#define SET_EXIT 0
+#define SET_CHANGE_COLOR 1
 
 /* “显示所有信息”子菜单编号 */
 #define REC_EXIT 0
@@ -22,8 +29,14 @@
 /* Windows 控制台切换为 UTF-8；其他平台为空操作 */
 void gui_init_console(void);
 
+/* 设置/清除界面主题色；传入 NULL 等同于 gui_reset_color */
+void gui_set_color(const RGBColor *color);
+void gui_reset_color(void);
+
 void gui_show_menu(void);
 int gui_read_menu_choice(void);
+
+void gui_show_settings_menu(void);
 
 void gui_show_record_menu(void);
 int gui_read_record_choice(void);

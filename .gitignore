@@ -10,3 +10,5 @@ out/
 CMakeLists.txt
 .vscode/c_cpp_properties.json
 *.o
+# 运行时数据
+data/catches.csv

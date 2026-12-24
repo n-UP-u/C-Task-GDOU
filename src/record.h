@@ -1,33 +1,34 @@
 #ifndef RECORD_H
 #define RECORD_H
-#define MAX_RECORD 10000   // ×î´ó¼ÇÂ¼Êı
-#define MAX_ID_LEN 20	   // Óæ´¬±àºÅ×î´ó³¤¶È
-#define MAX_SPECIES_LEN 20 // Æ·ÖÖ×î´ó³¤¶È
-#define MAX_AREA_LEN 50	   // º£Óò×î´ó³¤¶È
-#define MAX_DATE_LEN 11	   // ÈÕÆÚ³¤¶È"YYYY-MM-DD"
-/*Óæ»ñ½á¹¹Ìå*/
+#define MAX_RECORDS 10000  // æœ€å¤§è®°å½•æ•°
+#define MAX_RECORD MAX_RECORDS /* å…¼å®¹æ—§æ¥å£ */
+#define MAX_ID_LEN 20	   // æ¸”èˆ¹ç¼–å·æœ€å¤§é•¿åº¦
+#define MAX_SPECIES_LEN 20 // å“ç§æœ€å¤§é•¿åº¦
+#define MAX_AREA_LEN 50	   // æµ·åŸŸæœ€å¤§é•¿åº¦
+#define MAX_DATE_LEN 11	   // æ—¥æœŸé•¿åº¦"YYYY-MM-DD"
+/*æ¸”è·ç»“æ„ä½“*/
 typedef struct
 {
 	int id;
-	char boat_id[MAX_ID_LEN];
+	char vessel_id[MAX_ID_LEN];
 	char species[MAX_SPECIES_LEN];
-	char area[MAX_AREA_LEN];
-	double weight;
-	double price;
+	char sea_area[MAX_AREA_LEN];
+	double weight_kg;
+	double unit_price;
 	char catch_date[MAX_DATE_LEN];
 } CatchRecord;
-/*¶¨ÒåÍ³Ò»µÄ½á¹ûÂë£¨Êä³öÒªÇó£º³É¹¦»òÊ§°ÜµÄ½á¹ûÂë£©*/
+/*å®šä¹‰ç»Ÿä¸€çš„ç»“æœç ï¼ˆè¾“å‡ºè¦æ±‚ï¼šæˆåŠŸæˆ–å¤±è´¥çš„ç»“æœç ï¼‰*/
 typedef enum
 {
 	RESULT_OK = 0,
-	RESULT_ERR_FULL,	  // Êı×éÂúÁË
-	RESULT_ERR_NOT_FOUND, // ÕÒ²»µ½±àºÅ
-	RESULT_ERR_INVALID,	  // Ğ£Ñé²»Í¨¹ı
-	RESULT_ERR_ARG		  // ²ÎÊı´íÎó(Èç¿ÕÖ¸Õë)
+	RESULT_ERR_FULL,	  // æ•°ç»„æ»¡äº†
+	RESULT_ERR_NOT_FOUND, // æ‰¾ä¸åˆ°ç¼–å·
+	RESULT_ERR_INVALID,	  // æ ¡éªŒä¸é€šè¿‡
+	RESULT_ERR_ARG		  // å‚æ•°é”™è¯¯(å¦‚ç©ºæŒ‡é’ˆ)
 } ResultCode;
-/*2. ºÏ·¨ĞÔĞ£Ñéº¯ÊıÉùÃ÷*/
+/*2. åˆæ³•æ€§æ ¡éªŒå‡½æ•°å£°æ˜*/
 ResultCode record_validate(const CatchRecord *rec);
-/*3. ÔöÉ¾¸Ä²éº¯ÊıÉùÃ÷*/
+/*3. å¢åˆ æ”¹æŸ¥å‡½æ•°å£°æ˜*/
 ResultCode record_add(CatchRecord records[], int *count, CatchRecord new_rec, int *out_new_id);
 ResultCode record_delete(CatchRecord records[], int *count, int id);
 ResultCode record_modify(CatchRecord records[], int count, int id, CatchRecord modified_rec);
