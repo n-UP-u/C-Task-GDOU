@@ -10,6 +10,16 @@
 #include "storage.h"
 
 #define SHOW_LINE_SIZE 384
+#define TABLE_COLUMN_COUNT 8
+#define TABLE_CELL_SIZE 64
+
+static const char *const table_headings[TABLE_COLUMN_COUNT] = {
+    "编号", "渔船编号", "品种", "海域",
+    "重量(吨)", "单价(元/吨)", "捕捞日期", "货值(元)"
+};
+static const int table_right_aligned[TABLE_COLUMN_COUNT] = {
+    1, 0, 0, 0, 1, 1, 0, 1
+};
 
 static CatchRecord records[MAX_RECORDS];
 static int record_count = 0;
@@ -67,23 +77,201 @@ static void commit(const char *success_msg)
         gui_show_failure("操作已在内存中生效，但自动保存失败；请使用“保存数据”重试。");
 }
 
+static int codepoint_width(unsigned int cp)
+{
+    if (cp < 32 || (cp >= 0x7F && cp < 0xA0) ||
+        (cp >= 0x0300 && cp <= 0x036F))
+        return 0;
+    if ((cp >= 0x1100 && cp <= 0x115F) ||
+        (cp >= 0x2E80 && cp <= 0xA4CF && cp != 0x303F) ||
+        (cp >= 0xAC00 && cp <= 0xD7A3) ||
+        (cp >= 0xF900 && cp <= 0xFAFF) ||
+        (cp >= 0xFE10 && cp <= 0xFE19) ||
+        (cp >= 0xFE30 && cp <= 0xFE6F) ||
+        (cp >= 0xFF00 && cp <= 0xFF60) ||
+        (cp >= 0xFFE0 && cp <= 0xFFE6) ||
+        (cp >= 0x1F300 && cp <= 0x1FAFF) ||
+        (cp >= 0x20000 && cp <= 0x3FFFD))
+        return 2;
+    return 1;
+}
+
+static int next_character_width(const unsigned char *text, size_t *bytes)
+{
+    unsigned int cp;
+    size_t len;
+
+    if (text[0] < 0x80)
+    {
+        *bytes = 1;
+        return codepoint_width(text[0]);
+    }
+    if ((text[0] & 0xE0) == 0xC0)
+    {
+        len = 2;
+        cp = text[0] & 0x1F;
+    }
+    else if ((text[0] & 0xF0) == 0xE0)
+    {
+        len = 3;
+        cp = text[0] & 0x0F;
+    }
+    else if ((text[0] & 0xF8) == 0xF0)
+    {
+        len = 4;
+        cp = text[0] & 0x07;
+    }
+    else
+    {
+        *bytes = 1;
+        return 1;
+    }
+
+    for (size_t i = 1; i < len; i++)
+    {
+        if ((text[i] & 0xC0) != 0x80)
+        {
+            *bytes = 1;
+            return 1;
+        }
+        cp = (cp << 6) | (text[i] & 0x3F);
+    }
+    *bytes = len;
+    return codepoint_width(cp);
+}
+
+static int display_width(const char *text)
+{
+    const unsigned char *p = (const unsigned char *)text;
+    int width = 0;
+
+    while (*p != '\0')
+    {
+        size_t bytes = 1;
+        width += next_character_width(p, &bytes);
+        p += bytes;
+    }
+    return width;
+}
+
+static int append_text(char *out, size_t out_size, size_t *used, const char *text)
+{
+    size_t len = strlen(text);
+
+    if (*used + len >= out_size)
+        return 0;
+    memcpy(out + *used, text, len + 1);
+    *used += len;
+    return 1;
+}
+
+static int append_repeated(char *out, size_t out_size, size_t *used,
+                           char ch, int count)
+{
+    if (count < 0 || *used + (size_t)count >= out_size)
+        return 0;
+    memset(out + *used, ch, (size_t)count);
+    *used += (size_t)count;
+    out[*used] = '\0';
+    return 1;
+}
+
+static int format_table_line(char *out, size_t out_size,
+                             char cells[][TABLE_CELL_SIZE],
+                             const int widths[])
+{
+    size_t used = 0;
+
+    out[0] = '\0';
+    for (int col = 0; col < TABLE_COLUMN_COUNT; col++)
+    {
+        int padding = widths[col] - display_width(cells[col]);
+        if (table_right_aligned[col])
+        {
+            if (!append_repeated(out, out_size, &used, ' ', padding) ||
+                !append_text(out, out_size, &used, cells[col]))
+                return 0;
+        }
+        else if (!append_text(out, out_size, &used, cells[col]) ||
+                 !append_repeated(out, out_size, &used, ' ', padding))
+        {
+            return 0;
+        }
+        if (col + 1 < TABLE_COLUMN_COUNT &&
+            !append_text(out, out_size, &used, " | "))
+            return 0;
+    }
+    return 1;
+}
+
+static int format_table_separator(char *out, size_t out_size, const int widths[])
+{
+    size_t used = 0;
+
+    out[0] = '\0';
+    for (int col = 0; col < TABLE_COLUMN_COUNT; col++)
+    {
+        if (!append_repeated(out, out_size, &used, '-', widths[col]))
+            return 0;
+        if (col + 1 < TABLE_COLUMN_COUNT &&
+            !append_text(out, out_size, &used, "-+-"))
+            return 0;
+    }
+    return 1;
+}
+
+static void fill_table_cells(const CatchRecord *record,
+                             char cells[][TABLE_CELL_SIZE])
+{
+    double value = 0.0;
+
+    calculate_value(record, &value);
+    snprintf(cells[0], TABLE_CELL_SIZE, "%d", record->id);
+    snprintf(cells[1], TABLE_CELL_SIZE, "%s", record->vessel_id);
+    snprintf(cells[2], TABLE_CELL_SIZE, "%s", record->species);
+    snprintf(cells[3], TABLE_CELL_SIZE, "%s", record->sea_area);
+    snprintf(cells[4], TABLE_CELL_SIZE, "%.2f", record->weight_kg);
+    snprintf(cells[5], TABLE_CELL_SIZE, "%.2f", record->unit_price);
+    snprintf(cells[6], TABLE_CELL_SIZE, "%s", record->catch_date);
+    snprintf(cells[7], TABLE_CELL_SIZE, "%.2f", value);
+}
+
 static void show_table(const CatchRecord *const items[], int n, const char *title)
 {
     static char buffers[MAX_RECORDS][SHOW_LINE_SIZE];
-    const char *lines[MAX_RECORDS];
+    static char header_line[SHOW_LINE_SIZE];
+    static char separator_line[SHOW_LINE_SIZE];
+    const char *lines[MAX_RECORDS + 2];
+    int widths[TABLE_COLUMN_COUNT];
+    char cells[TABLE_COLUMN_COUNT][TABLE_CELL_SIZE];
+
+    for (int col = 0; col < TABLE_COLUMN_COUNT; col++)
+        widths[col] = display_width(table_headings[col]);
+    for (int i = 0; i < n; i++)
+    {
+        fill_table_cells(items[i], cells);
+        for (int col = 0; col < TABLE_COLUMN_COUNT; col++)
+        {
+            int width = display_width(cells[col]);
+            if (width > widths[col])
+                widths[col] = width;
+        }
+    }
+
+    for (int col = 0; col < TABLE_COLUMN_COUNT; col++)
+        snprintf(cells[col], TABLE_CELL_SIZE, "%s", table_headings[col]);
+    format_table_line(header_line, sizeof(header_line), cells, widths);
+    format_table_separator(separator_line, sizeof(separator_line), widths);
+    lines[0] = header_line;
+    lines[1] = separator_line;
 
     for (int i = 0; i < n; i++)
     {
-        double value = 0.0;
-        calculate_value(items[i], &value);
-        snprintf(buffers[i], SHOW_LINE_SIZE,
-                 "%d | %s | %s | %s | %.2f | %.2f | %s | %.2f",
-                 items[i]->id, items[i]->vessel_id, items[i]->species,
-                 items[i]->sea_area, items[i]->weight_kg, items[i]->unit_price,
-                 items[i]->catch_date, value);
-        lines[i] = buffers[i];
+        fill_table_cells(items[i], cells);
+        format_table_line(buffers[i], SHOW_LINE_SIZE, cells, widths);
+        lines[i + 2] = buffers[i];
     }
-    gui_show_result(title, lines, n);
+    gui_show_result(title, lines, n + 2);
 }
 
 static void show_one(const CatchRecord *rec, const char *title)
@@ -193,18 +381,40 @@ static void filter_records(void)
 static void sort_and_show(void)
 {
     const CatchRecord *items[MAX_RECORDS];
+    int field_choice;
+    int order_choice;
     int n = 0;
+
     if (record_count == 0)
     {
         gui_show_empty();
         return;
     }
-    if (find_sort_by_value(records, record_count, items, MAX_RECORDS, &n) != FIND_OK)
+
+    printf("\n排序字段：\n");
+    for (int i = 0; i < TABLE_COLUMN_COUNT; i++)
+        printf("%d. %s\n", i + 1, table_headings[i]);
+    if (input_read_menu("请选择(1-8)：", SORT_FIELD_ID, SORT_FIELD_VALUE,
+                        &field_choice) != INPUT_OK)
+        return;
+
+    printf("排序方向：\n1. 升序\n2. 降序\n");
+    if (input_read_menu("请选择(1-2)：", SORT_ASCENDING, SORT_DESCENDING,
+                        &order_choice) != INPUT_OK)
+        return;
+
+    if (find_sort(records, record_count, (SortField)field_choice,
+                  (SortOrder)order_choice, items, MAX_RECORDS, &n) != FIND_OK)
     {
         gui_show_failure("排序失败。");
         return;
     }
-    show_table(items, n, "按单条货值从高到低排序（货值相同按编号升序）：");
+
+    char title[160];
+    snprintf(title, sizeof(title), "按%s%s排序（主字段相同按记录编号升序）：",
+             table_headings[field_choice - 1],
+             order_choice == SORT_ASCENDING ? "升序" : "降序");
+    show_table(items, n, title);
 }
 
 static void show_boat_stats(void)
@@ -315,6 +525,20 @@ static void run_record_menu(void)
     }
 }
 
+/* 终端拖拽路径时可能带成对引号，fopen 不识别这些引号。 */
+static void strip_surrounding_quotes(char *path)
+{
+    size_t len = strlen(path);
+
+    if (len >= 2 &&
+        (path[0] == '\'' || path[0] == '"') &&
+        path[len - 1] == path[0])
+    {
+        memmove(path, path + 1, len - 2);
+        path[len - 2] = '\0';
+    }
+}
+
 static void import_csv(void)
 {
     char path[260];
@@ -323,6 +547,7 @@ static void import_csv(void)
 
     if (input_read_text("请输入 CSV 文件路径: ", path, sizeof(path)) != INPUT_OK)
         return;
+    strip_surrounding_quotes(path);
     FILE *fp = fopen(path, "rb");
     if (fp == NULL)
     {
