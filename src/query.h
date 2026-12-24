@@ -22,6 +22,22 @@ typedef enum {
     CALC_ERR_NO_RECORD = 2
 } CalcResult;
 
+typedef enum {
+    SORT_FIELD_ID = 1,
+    SORT_FIELD_VESSEL = 2,
+    SORT_FIELD_SPECIES = 3,
+    SORT_FIELD_AREA = 4,
+    SORT_FIELD_WEIGHT = 5,
+    SORT_FIELD_PRICE = 6,
+    SORT_FIELD_DATE = 7,
+    SORT_FIELD_VALUE = 8
+} SortField;
+
+typedef enum {
+    SORT_ASCENDING = 1,
+    SORT_DESCENDING = 2
+} SortOrder;
+
 /* 按记录编号顺序查找，不修改 records。 */
 FindResult find_by_id(const CatchRecord records[], int count, int id,
                       const CatchRecord **out_record);
@@ -31,7 +47,13 @@ FindResult find_filter(const CatchRecord records[], int count, FindField field,
                        const char *keyword, const CatchRecord *matches[],
                        int capacity, int *out_match_count);
 
-/* 按单条货值降序排序，货值相同时按记录编号升序。 */
+/* 按指定字段和方向排序，主字段相同时按记录编号升序。 */
+FindResult find_sort(const CatchRecord records[], int count,
+                     SortField field, SortOrder order,
+                     const CatchRecord *sorted[],
+                     int capacity, int *out_sorted_count);
+
+/* 保留原接口：按单条货值降序排序，货值相同时按记录编号升序。 */
 FindResult find_sort_by_value(const CatchRecord records[], int count,
                               const CatchRecord *sorted[],
                               int capacity, int *out_sorted_count);
