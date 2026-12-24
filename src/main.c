@@ -2,13 +2,11 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "calculate.h"
-#include "color.h"
-#include "find.h"
+#include "config.h"
 #include "gui.h"
 #include "input.h"
+#include "query.h"
 #include "record.h"
-#include "runtime_data.h"
 #include "storage.h"
 
 #define SHOW_LINE_SIZE 384
@@ -16,6 +14,7 @@
 static CatchRecord records[MAX_RECORDS];
 static int record_count = 0;
 static int dirty = 0;
+static int auto_save_enabled = 1;
 static char data_path[RUNTIME_PATH_MAX];
 static char theme_path[RUNTIME_PATH_MAX];
 
@@ -53,8 +52,17 @@ static int save_to(const char *path)
 static void commit(const char *success_msg)
 {
     dirty = 1;
-    if (save_to(data_path))
+    if (!auto_save_enabled)
+    {
         gui_show_success(success_msg);
+        printf("自动保存已关闭，修改尚未写入文件；请使用“保存数据”。\n");
+        return;
+    }
+    if (save_to(data_path))
+    {
+        gui_show_success(success_msg);
+        printf("已自动保存。\n");
+    }
     else
         gui_show_failure("操作已在内存中生效，但自动保存失败；请使用“保存数据”重试。");
 }
@@ -248,7 +256,7 @@ static void modify_record(void)
         gui_show_failure(input_result_message(rc));
         return;
     }
-    commit("修改成功，已保存。");
+    commit("修改成功。");
 }
 
 static void delete_record(void)
@@ -280,7 +288,7 @@ static void delete_record(void)
         gui_show_failure(input_result_message(rc));
         return;
     }
-    commit("删除成功，已保存。");
+    commit("删除成功。");
 }
 
 static void run_record_menu(void)
@@ -335,8 +343,10 @@ static void import_csv(void)
     memcpy(records, imported, (size_t)n * sizeof(CatchRecord));
     record_count = n;
     dirty = 1;
-    gui_show_import_result(path, n, 0);
-    if (!save_to(data_path))
+    gui_show_import_result(path, n);
+    if (!auto_save_enabled)
+        printf("自动保存已关闭，导入结果尚未写入文件；请使用“保存数据”。\n");
+    else if (!save_to(data_path))
         gui_show_failure("导入的数据只在内存中，写入默认数据文件失败；请使用“保存数据”重试。");
 }
 
@@ -350,9 +360,9 @@ static void change_theme_color(void)
     else
         printf("当前未设置主题颜色（使用终端默认颜色）。\n");
 
-    if (!gui_input_rgb(&r, &g, &b))
+    if (input_read_rgb(&r, &g, &b) != INPUT_OK)
     {
-        gui_show_failure("颜色输入无效，请输入 0-255 的整数。");
+        gui_show_failure("颜色输入已取消。");
         return;
     }
 
@@ -374,8 +384,32 @@ static void reset_theme_color(void)
         gui_show_failure("删除主题文件失败，无法恢复默认颜色。");
         return;
     }
-    gui_reset_text_color();
+    gui_reset_color();
     gui_show_success("已恢复默认颜色。");
+}
+
+static void toggle_auto_save(void)
+{
+    int new_state = !auto_save_enabled;
+    int was_dirty = dirty;
+
+    if (config_auto_save_save(new_state) != 0)
+    {
+        gui_show_failure("保存自动保存设置失败，请检查可执行文件旁的 data 目录是否可写。");
+        return;
+    }
+    auto_save_enabled = new_state;
+    if (!auto_save_enabled)
+    {
+        gui_show_success("自动保存已关闭；修改仅在内存中，请使用“保存数据”。");
+        return;
+    }
+    if (was_dirty && !save_to(data_path))
+    {
+        gui_show_failure("自动保存已开启，但当前未保存数据写入失败；请使用“保存数据”重试。");
+        return;
+    }
+    gui_show_success(was_dirty ? "自动保存已开启，当前数据已保存。" : "自动保存已开启。");
 }
 
 static void run_settings_menu(void)
@@ -383,8 +417,8 @@ static void run_settings_menu(void)
     int choice;
     while (1)
     {
-        gui_show_settings_menu();
-        if (input_read_menu("请选择(0-3)：", SET_EXIT, SET_ACKNOWLEDGEMENTS, &choice) != INPUT_OK)
+        gui_show_settings_menu(auto_save_enabled);
+        if (input_read_menu("请选择(0-4)：", SET_EXIT, SET_AUTO_SAVE, &choice) != INPUT_OK)
             break;
         switch (choice)
         {
@@ -399,10 +433,59 @@ static void run_settings_menu(void)
         case SET_ACKNOWLEDGEMENTS:
             gui_show_acknowledgements();
             break;
+        case SET_AUTO_SAVE:
+            toggle_auto_save();
+            break;
         default:
             break;
         }
     }
+}
+
+static int handle_exit_request(INPUTSTATUS st, int choice)
+{
+    char answer[16];
+
+    if (st != INPUT_OK)
+    {
+        if (dirty && auto_save_enabled)
+        {
+            if (!save_to(data_path))
+                return -1;
+        }
+        else if (dirty)
+        {
+            gui_show_failure("输入已结束，未保存的修改未写入文件。");
+            return -1;
+        }
+        return 1;
+    }
+    if (choice != MENU_EXIT || !dirty)
+        return 1;
+    if (auto_save_enabled)
+        return save_to(data_path) ? 1 : 0;
+
+    st = input_read_text("有未保存的修改。输入 y 保存并退出，n 放弃并退出，其他内容取消退出: ",
+                         answer, sizeof(answer));
+    if (st == INPUT_EOF)
+    {
+        gui_show_failure("输入已结束，未保存的修改未写入文件。");
+        return -1;
+    }
+    if (answer[0] == 'y' || answer[0] == 'Y')
+    {
+        if (!save_to(data_path))
+            return 0;
+        gui_show_success("保存成功。");
+        return 1;
+    }
+    if (answer[0] == 'n' || answer[0] == 'N')
+    {
+        printf("已放弃未保存的修改。\n");
+        return 1;
+    }
+    printf("已取消退出。\n");
+    return 0;
 }
 
 int main(void)
@@ -417,6 +500,7 @@ int main(void)
         gui_show_failure("启动失败：无法创建或访问可执行文件旁的 data 目录。");
         return 1;
     }
+    auto_save_enabled = config_auto_save_load();
     RGBColor theme;
     if (color_load(theme_path, &theme) == 0)
         gui_set_color(&theme);
@@ -438,14 +522,12 @@ int main(void)
                                          MENU_EXIT, MENU_SETTINGS, &choice);
         if (st != INPUT_OK || choice == MENU_EXIT)
         {
-            if (dirty && !save_to(data_path))
-            {
-                if (st == INPUT_EOF)
-                    return 1;
-                gui_show_failure("退出已取消：还有未保存的修改，请先解决保存问题。");
-                continue;
-            }
-            break;
+            int exit_result = handle_exit_request(st, choice);
+            if (exit_result < 0)
+                return 1;
+            if (exit_result > 0)
+                break;
+            continue;
         }
         switch (choice)
         {

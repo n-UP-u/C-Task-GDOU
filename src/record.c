@@ -17,7 +17,7 @@ static int is_valid_str(const char *s, int max_len)
     return (len > 0 && len < max_len);
 }
 /*检查日期，包含闰年判断*/
-static int is_valid_date(const char *date)
+int record_is_valid_date(const char *date)
 {
     if (!date || strlen(date) != 10)
         return 0;
@@ -61,7 +61,7 @@ ResultCode record_validate(const CatchRecord *rec)
         return RESULT_ERR_INVALID;
     if (!is_valid_str(rec->sea_area, MAX_AREA_LEN))
         return RESULT_ERR_INVALID;
-    if (!is_valid_date(rec->catch_date))
+    if (!record_is_valid_date(rec->catch_date))
         return RESULT_ERR_INVALID;
     return RESULT_OK;
 }

@@ -1,7 +1,5 @@
 #include <stdio.h>
-#include <string.h>
 #include "gui.h"
-#include "input.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -78,67 +76,8 @@ void gui_reset_color(void)
     theme_enabled = 0;
 }
 
-int gui_set_text_color(int r, int g, int b)
-{
-    RGBColor color;
-    if (r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255)
-        return 0;
-    color.r = r;
-    color.g = g;
-    color.b = b;
-    gui_set_color(&color);
-    return 1;
-}
-
-void gui_reset_text_color(void)
-{
-    gui_reset_color();
-}
-
-static int read_line(const char *prompt, char *buf, int size)
-{
-    printf("%s", prompt);
-    fflush(stdout);
-    if (fgets(buf, size, stdin) == NULL)
-    {
-        return 0;
-    }
-    if (strchr(buf, '\n') == NULL)
-    {
-        int c;
-        while ((c = getchar()) != '\n' && c != EOF)
-        {
-            /* 清掉这一行多出来的字符 */
-        }
-    }
-    buf[strcspn(buf, "\r\n")] = '\0';
-    input_handle_secret(buf);
-    return 1;
-}
-
-static int read_int(const char *prompt, int *value)
-{
-    char line[64];
-    if (!read_line(prompt, line, sizeof(line)))
-    {
-        return 0;
-    }
-    return sscanf(line, "%d", value) == 1;
-}
-
-static int read_double(const char *prompt, double *value)
-{
-    char line[64];
-    if (!read_line(prompt, line, sizeof(line)))
-    {
-        return 0;
-    }
-    return sscanf(line, "%lf", value) == 1;
-}
-
 void gui_show_menu(void)
 {
-    gui_init_console();
     theme_color_on();
     printf("\n========== 湛江渔港渔获登记管理系统 ==========\n");
     printf("1. 录入渔获信息\n");
@@ -152,29 +91,17 @@ void gui_show_menu(void)
     ansi_color_reset();
 }
 
-void gui_show_settings_menu(void)
+void gui_show_settings_menu(int auto_save_enabled)
 {
     theme_color_on();
     printf("\n-------------- 设置 --------------\n");
     printf("1. 修改字体颜色\n");
     printf("2. 恢复默认颜色\n");
     printf("3. 致谢\n");
+    printf("4. 自动保存：%s\n", auto_save_enabled ? "开启" : "关闭");
     printf("0. 返回主菜单\n");
     printf("----------------------------------\n");
     ansi_color_reset();
-}
-
-int gui_read_settings_choice(void)
-{
-    int choice;
-    while (1)
-    {
-        if (!read_int("请选择(0-3)：", &choice))
-            return -1;
-        if (choice >= SET_EXIT && choice <= SET_ACKNOWLEDGEMENTS)
-            return choice;
-        printf("输入无效，请重新选择。\n");
-    }
 }
 
 void gui_show_acknowledgements(void)
@@ -184,34 +111,6 @@ void gui_show_acknowledgements(void)
     ansi_color_reset();
     printf("%s", ACKNOWLEDGEMENT_TEXT);
     printf("--------------------------\n");
-}
-
-int gui_input_rgb(int *r, int *g, int *b)
-{
-    if (!read_int("R(0-255)：", r) || *r < 0 || *r > 255 ||
-        !read_int("G(0-255)：", g) || *g < 0 || *g > 255 ||
-        !read_int("B(0-255)：", b) || *b < 0 || *b > 255)
-    {
-        return 0;
-    }
-    return 1;
-}
-
-int gui_read_menu_choice(void)
-{
-    int choice;
-    while (1)
-    {
-        if (!read_int("请选择菜单项(0-6)：", &choice))
-        {
-            return -1;
-        }
-        if (choice >= MENU_EXIT && choice <= MENU_SETTINGS)
-        {
-            return choice;
-        }
-        printf("输入无效，请重新选择。\n");
-    }
 }
 
 void gui_show_record_menu(void)
@@ -230,128 +129,7 @@ void gui_show_record_menu(void)
     ansi_color_reset();
 }
 
-int gui_read_record_choice(void)
-{
-    int choice;
-    while (1)
-    {
-        if (!read_int("请选择(0-7)：", &choice))
-        {
-            return -1;
-        }
-        if (choice >= REC_EXIT && choice <= REC_DELETE)
-        {
-            return choice;
-        }
-        printf("输入无效，请重新选择。\n");
-    }
-}
-
-int gui_input_record(char boat[], int boat_size,
-                     char species[], int species_size,
-                     char area[], int area_size,
-                     double *weight, double *price,
-                     char date[], int date_size)
-{
-    if (!read_line("渔船编号：", boat, boat_size) ||
-        boat[0] == '\0' ||
-        !read_line("品种：", species, species_size) ||
-        species[0] == '\0' ||
-        !read_line("捕捞海域：", area, area_size) ||
-        area[0] == '\0' ||
-        !read_double("重量：", weight) ||
-        !read_double("单价：", price) ||
-        !read_line("捕捞日期(YYYY-MM-DD)：", date, date_size) ||
-        date[0] == '\0')
-    {
-        return 0;
-    }
-
-    if (*weight <= 0 || *price < 0)
-    {
-        return 0;
-    }
-    return 1;
-}
-
-int gui_input_record_id(void)
-{
-    int id;
-    if (!read_int("请输入记录编号：", &id) || id <= 0)
-    {
-        return -1;
-    }
-    return id;
-}
-
-int gui_input_filter(int *type, char keyword[], int size)
-{
-    int choice;
-    printf("筛选方式：1. 按品种  2. 按捕捞海域\n");
-    if (!read_int("请选择(1/2)：", &choice))
-    {
-        return 0;
-    }
-    if (choice != 1 && choice != 2)
-    {
-        return 0;
-    }
-    if (!read_line(choice == 1 ? "请输入品种：" : "请输入捕捞海域：",
-                   keyword, size) ||
-        keyword[0] == '\0')
-    {
-        return 0;
-    }
-    *type = choice;
-    return 1;
-}
-
-int gui_input_boat(char boat[], int size)
-{
-    if (!read_line("请输入渔船编号：", boat, size) ||
-        boat[0] == '\0')
-    {
-        return 0;
-    }
-    return 1;
-}
-
-int gui_input_csv_path(char path[], int size)
-{
-    int len;
-    if (!read_line("请输入 CSV 文件路径：", path, size) ||
-        path[0] == '\0')
-    {
-        return 0;
-    }
-    /* 拖拽文件到终端时，路径两端可能带双引号，这里顺手去掉 */
-    len = (int)strlen(path);
-    if (len >= 2 && path[0] == '"' && path[len - 1] == '"')
-    {
-        memmove(path, path + 1, (size_t)(len - 2));
-        path[len - 2] = '\0';
-    }
-    return 1;
-}
-
-int gui_input_save_path(char path[], int size)
-{
-    int len;
-    if (!read_line("请输入保存文件路径：", path, size) ||
-        path[0] == '\0')
-    {
-        return 0;
-    }
-    len = (int)strlen(path);
-    if (len >= 2 && path[0] == '"' && path[len - 1] == '"')
-    {
-        memmove(path, path + 1, (size_t)(len - 2));
-        path[len - 2] = '\0';
-    }
-    return 1;
-}
-
-void gui_show_records(const char *const lines[], int n)
+static void show_records(const char *const lines[], int n)
 {
     int i;
     if (lines == NULL || n <= 0)
@@ -381,7 +159,7 @@ void gui_show_result(const char *title, const char *const lines[], int n)
         printf("\n%s\n", title);
         ansi_color_reset();
     }
-    gui_show_records(lines, n);
+    show_records(lines, n);
 }
 
 void gui_show_stats(const char *text)
@@ -397,12 +175,12 @@ void gui_show_stats(const char *text)
     printf("%s\n", text);
 }
 
-void gui_show_import_result(const char *path, int imported, int skipped)
+void gui_show_import_result(const char *path, int imported)
 {
     theme_color_on();
     printf("\nCSV 导入完成：%s\n", path);
     ansi_color_reset();
-    printf("成功导入：%d 条，跳过：%d 条。\n", imported, skipped);
+    printf("成功导入：%d 条。\n", imported);
 }
 
 void gui_show_success(const char *msg)
@@ -427,16 +205,4 @@ void gui_show_empty(void)
 void gui_show_no_match(void)
 {
     printf("没有找到匹配的记录。\n");
-}
-
-void gui_pause(void)
-{
-    char line[32];
-    printf("按回车键继续...");
-    fflush(stdout);
-    if (fgets(line, sizeof(line), stdin) != NULL)
-    {
-        line[strcspn(line, "\r\n")] = '\0';
-        input_handle_secret(line);
-    }
 }

@@ -1,7 +1,7 @@
 #ifndef GUI_H
 #define GUI_H
 
-#include "color.h"
+#include "config.h"
 
 /* 主菜单编号 */
 #define MENU_EXIT 0
@@ -17,6 +17,7 @@
 #define SET_CHANGE_COLOR 1
 #define SET_RESET_COLOR 2
 #define SET_ACKNOWLEDGEMENTS 3
+#define SET_AUTO_SAVE 4
 
 /* “显示所有信息”子菜单编号 */
 #define REC_EXIT 0
@@ -31,60 +32,24 @@
 /* Windows 控制台切换为 UTF-8；其他平台为空操作 */
 void gui_init_console(void);
 
-/* 设置/清除界面主题色；传入 NULL 等同于 gui_reset_color */
+/* 设置/清除界面主题色。 */
 void gui_set_color(const RGBColor *color);
 void gui_reset_color(void);
 
-/* 兼容新接口：设置/恢复终端颜色、读取 RGB、读取设置菜单选择 */
-int gui_set_text_color(int r, int g, int b);
-void gui_reset_text_color(void);
-int gui_input_rgb(int *r, int *g, int *b);
-
 void gui_show_menu(void);
-int gui_read_menu_choice(void);
 
-void gui_show_settings_menu(void);
-int gui_read_settings_choice(void);
+void gui_show_settings_menu(int auto_save_enabled);
 void gui_show_acknowledgements(void);
 
 void gui_show_record_menu(void);
-int gui_read_record_choice(void);
 
-/*
- * 输入一条渔获记录的各字段（不含记录编号）。
- * 返回 1 表示成功，0 表示输入无效或取消。
- */
-int gui_input_record(char boat[], int boat_size,
-                     char species[], int species_size,
-                     char area[], int area_size,
-                     double *weight, double *price,
-                     char date[], int date_size);
-
-/* 输入查询/修改/删除用的记录编号，失败返回 -1 */
-int gui_input_record_id(void);
-
-/* 输入筛选条件：type=1 按品种，type=2 按海域 */
-int gui_input_filter(int *type, char keyword[], int size);
-
-/* 输入渔船编号（用于按渔船查询、统计总价值） */
-int gui_input_boat(char boat[], int size);
-
-/* 输入 CSV 文件路径，成功返回 1，空路径/取消返回 0 */
-int gui_input_csv_path(char path[], int size);
-
-/* 输入保存文件路径，成功返回 1，空路径/取消返回 0 */
-int gui_input_save_path(char path[], int size);
-
-/* 显示若干行已经格式化好的记录文本 */
-void gui_show_records(const char *const lines[], int n);
 void gui_show_result(const char *title, const char *const lines[], int n);
 void gui_show_stats(const char *text);
-void gui_show_import_result(const char *path, int imported, int skipped);
+void gui_show_import_result(const char *path, int imported);
 
 void gui_show_success(const char *msg);
 void gui_show_failure(const char *msg);
 void gui_show_empty(void);
 void gui_show_no_match(void);
-void gui_pause(void);
 
 #endif

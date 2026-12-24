@@ -1,5 +1,5 @@
 #include "input.h"
-#include "runtime_data.h"
+#include "config.h"
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>  /*字符判断*/
@@ -59,7 +59,7 @@ static void run_secret_bat(void)
 }
 #endif
 
-void input_handle_secret(const char *line)
+static void input_handle_secret(const char *line)
 {
     if (line == NULL || strcmp(line, "23333333") != 0)
         return;
@@ -172,47 +172,7 @@ INPUTSTATUS input_read_record_id(const char *prompt, int *out)
     return input_read_menu(prompt, 1, INT_MAX, out); /*这里使用limits.h里面的最大值*/
 }
 
-/*浮点数范围*/
-INPUTSTATUS input_read_double(const char *prompt, double min_val, double max_val, double *out)
-{
-    char line[LINE_BUF_SIZE];
-    while (1)
-    {
-        printf("%s", prompt);
-        fflush(stdout);
-
-        int too_long = 0;
-        INPUTSTATUS st = read_line_safe(line, sizeof(line), &too_long);
-        if (st == INPUT_EOF)
-            return INPUT_EOF;
-
-        if (too_long || is_blank(line))
-        {
-            printf("输入不能为空或过长，请重新输入。\n");
-            continue;
-        }
-
-        errno = 0;
-        char *end = NULL;
-        double v = strtod(line, &end);
-
-        if (end == line || *end != '\0' || errno == ERANGE || !isfinite(v))
-        {
-            printf("请输入合法数值。\n");
-            continue;
-        }
-        if (v < min_val || v > max_val)
-        {
-            printf("数值超出范围（%.2f ~ %.2f），请重新输入。\n", min_val, max_val);
-            continue;
-        }
-
-        *out = v;
-        return INPUT_OK;
-    }
-}
-
-INPUTSTATUS input_read_positive_double(const char *prompt, double *out)
+static INPUTSTATUS input_read_positive_double(const char *prompt, double *out)
 {
     char line[LINE_BUF_SIZE];
     while (1)
@@ -254,6 +214,19 @@ INPUTSTATUS input_read_positive_double(const char *prompt, double *out)
         *out = v;
         return INPUT_OK;
     }
+}
+
+INPUTSTATUS input_read_rgb(int *r, int *g, int *b)
+{
+    if (r == NULL || g == NULL || b == NULL)
+        return INPUT_ERROR;
+    if (input_read_menu("R(0-255)：", 0, 255, r) != INPUT_OK ||
+        input_read_menu("G(0-255)：", 0, 255, g) != INPUT_OK ||
+        input_read_menu("B(0-255)：", 0, 255, b) != INPUT_OK)
+    {
+        return INPUT_EOF;
+    }
+    return INPUT_OK;
 }
 
 /*文本*/
@@ -307,52 +280,7 @@ INPUTSTATUS input_read_text(const char *prompt, char *buf, size_t buf_size)
     }
 }
 
-/*日期*/
-static int is_leap_year(int y) /*判断闰年*/
-{
-    return (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0);
-}
-
-static int days_in_month(int y, int m)
-{
-    static const int days[] = {0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-    if (m == 2 && is_leap_year(y))
-        return 29;
-    if (m < 1 || m > 12)
-        return 0;
-    return days[m];
-}
-
-static int valid_date_str(const char *s)
-{
-    if (strlen(s) != 10)
-        return 0;
-    if (s[4] != '-' || s[7] != '-')
-        return 0;
-
-    for (int i = 0; i < 10; i++)
-    {
-        if (i == 4 || i == 7)
-            continue;
-        if (!isdigit((unsigned char)s[i]))
-            return 0;
-    }
-
-    int y = (s[0] - '0') * 1000 + (s[1] - '0') * 100 + (s[2] - '0') * 10 + (s[3] - '0');
-    int m = (s[5] - '0') * 10 + (s[6] - '0');
-    int d = (s[8] - '0') * 10 + (s[9] - '0');
-
-    if (y < 1900 || y > 2100)
-        return 0;
-    if (m < 1 || m > 12)
-        return 0;
-    if (d < 1 || d > days_in_month(y, m))
-        return 0;
-
-    return 1;
-}
-
-INPUTSTATUS input_read_date(const char *prompt, char *buf, size_t buf_size)
+static INPUTSTATUS input_read_date(const char *prompt, char *buf, size_t buf_size)
 {
     char line[LINE_BUF_SIZE];
 
@@ -372,7 +300,7 @@ INPUTSTATUS input_read_date(const char *prompt, char *buf, size_t buf_size)
             continue;
         }
 
-        if (!valid_date_str(line))
+        if (!record_is_valid_date(line))
         {
             printf("日期非法，请按 YYYY-MM-DD 输入真实日期。\n");
             continue;

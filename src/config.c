@@ -1,4 +1,4 @@
-#include "runtime_data.h"
+#include "config.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -71,7 +71,6 @@ static int executable_dir(char *out, size_t out_size)
         if (is_path_separator(*p))
             slash = p;
     }
-
     if (slash == NULL)
     {
         if (out_size < 2)
@@ -84,7 +83,6 @@ static int executable_dir(char *out, size_t out_size)
         slash[1] = '\0';
     else
         *slash = '\0';
-
     if (strlen(path) >= out_size)
         return 0;
     strcpy(out, path);
@@ -102,7 +100,6 @@ static int ensure_data_dir(const char *path)
     if (mkdir(path, 0755) != 0 && errno != EEXIST)
         return 0;
 #endif
-
     return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
 }
 
@@ -117,17 +114,11 @@ int runtime_data_dir(char *out, size_t out_size)
 
     len = strlen(dir);
     if (len > 0 && is_path_separator(dir[len - 1]))
-    {
         written = snprintf(out, out_size, "%s%s", dir, RUNTIME_DATA_DIR_NAME);
-    }
     else
-    {
         written = snprintf(out, out_size, "%s%c%s", dir,
                            RUNTIME_PATH_SEPARATOR, RUNTIME_DATA_DIR_NAME);
-    }
-
-    if (written < 0 || (size_t)written >= out_size ||
-        !ensure_data_dir(out))
+    if (written < 0 || (size_t)written >= out_size || !ensure_data_dir(out))
     {
         out[0] = '\0';
         return 0;
@@ -151,19 +142,125 @@ int runtime_data_path(const char *filename, char *out, size_t out_size)
 
     len = strlen(dir);
     if (len > 0 && is_path_separator(dir[len - 1]))
-    {
         written = snprintf(out, out_size, "%s%s", dir, filename);
-    }
     else
-    {
         written = snprintf(out, out_size, "%s%c%s", dir,
                            RUNTIME_PATH_SEPARATOR, filename);
-    }
-
     if (written < 0 || (size_t)written >= out_size)
     {
         out[0] = '\0';
         return 0;
     }
     return 1;
+}
+
+int color_load(const char *path, RGBColor *color)
+{
+    FILE *fp;
+    char default_path[RUNTIME_PATH_MAX];
+    char line[128];
+    int r, g, b;
+
+    if (color == NULL)
+        return -1;
+    if (path == NULL)
+    {
+        if (!runtime_data_path(COLOR_FILE, default_path, sizeof(default_path)))
+            return -1;
+        path = default_path;
+    }
+
+    fp = fopen(path, "r");
+    if (fp == NULL)
+        return -1;
+    if (fgets(line, sizeof(line), fp) == NULL)
+    {
+        fclose(fp);
+        return -1;
+    }
+    fclose(fp);
+    if (sscanf(line, "%d,%d,%d", &r, &g, &b) != 3 ||
+        r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255)
+    {
+        return -1;
+    }
+
+    color->r = r;
+    color->g = g;
+    color->b = b;
+    return 0;
+}
+
+int color_save(const char *path, const RGBColor *color)
+{
+    FILE *fp;
+    char default_path[RUNTIME_PATH_MAX];
+    int failed;
+
+    if (color == NULL ||
+        color->r < 0 || color->r > 255 ||
+        color->g < 0 || color->g > 255 ||
+        color->b < 0 || color->b > 255)
+    {
+        return -1;
+    }
+    if (path == NULL)
+    {
+        if (!runtime_data_path(COLOR_FILE, default_path, sizeof(default_path)))
+            return -1;
+        path = default_path;
+    }
+
+    fp = fopen(path, "w");
+    if (fp == NULL)
+        return -1;
+    failed = fprintf(fp, "%d,%d,%d\n", color->r, color->g, color->b) < 0;
+    if (fclose(fp) != 0 || failed)
+        return -1;
+    return 0;
+}
+
+int config_auto_save_load(void)
+{
+    char path[RUNTIME_PATH_MAX];
+    char line[64];
+    FILE *fp;
+    int enabled;
+
+    if (!runtime_data_path(AUTO_SAVE_FILE, path, sizeof(path)))
+        return 1;
+    fp = fopen(path, "r");
+    if (fp == NULL)
+        return 1;
+    if (fgets(line, sizeof(line), fp) == NULL)
+    {
+        fclose(fp);
+        return 1;
+    }
+    fclose(fp);
+    if (sscanf(line, "auto_save=%d", &enabled) != 1 ||
+        (enabled != 0 && enabled != 1))
+    {
+        return 1;
+    }
+    return enabled;
+}
+
+int config_auto_save_save(int enabled)
+{
+    char path[RUNTIME_PATH_MAX];
+    FILE *fp;
+    int failed;
+
+    if (enabled != 0 && enabled != 1)
+        return -1;
+    if (!runtime_data_path(AUTO_SAVE_FILE, path, sizeof(path)))
+        return -1;
+    fp = fopen(path, "w");
+    if (fp == NULL)
+        return -1;
+    failed = fprintf(fp, "auto_save=%d\n", enabled) < 0;
+    if (fclose(fp) != 0 || failed)
+        return -1;
+    return 0;
 }

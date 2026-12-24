@@ -1,10 +1,9 @@
-#include "find.h"
-#include "calculate.h"
+#include "query.h"
 
 #include <ctype.h>
 #include <string.h>
 
-/* 去掉首尾空白后比较两个字符串；只读，不修改入参。 */
+/* 去掉首尾空白后比较两个字符串，不修改入参。 */
 static int text_equals_trimmed(const char *text, const char *keyword)
 {
     const char *text_begin = text;
@@ -16,18 +15,19 @@ static int text_equals_trimmed(const char *text, const char *keyword)
         text_begin++;
     while (*key_begin != '\0' && isspace((unsigned char)*key_begin) != 0)
         key_begin++;
+
     text_end = text_begin + strlen(text_begin);
     key_end = key_begin + strlen(key_begin);
     while (text_end > text_begin && isspace((unsigned char)text_end[-1]) != 0)
         text_end--;
     while (key_end > key_begin && isspace((unsigned char)key_end[-1]) != 0)
         key_end--;
-    if (text_end - text_begin != key_end - key_begin)
-        return 0;
-    return memcmp(text_begin, key_begin, (size_t)(text_end - text_begin)) == 0;
+
+    return text_end - text_begin == key_end - key_begin &&
+           memcmp(text_begin, key_begin, (size_t)(text_end - text_begin)) == 0;
 }
 
-/* 关键字全为空白时返回 1。 */
+/* 关键字为空或只含空白时返回 1，否则返回 0。 */
 static int keyword_is_blank(const char *keyword)
 {
     while (*keyword != '\0')
@@ -39,6 +39,15 @@ static int keyword_is_blank(const char *keyword)
     return 1;
 }
 
+CalcResult calculate_value(const CatchRecord *record, double *out_value)
+{
+    if (record == NULL || out_value == NULL)
+        return CALC_ERR_ARGUMENT;
+
+    *out_value = record->weight_kg * record->unit_price;
+    return CALC_OK;
+}
+
 FindResult find_by_id(const CatchRecord records[], int count, int id,
                       const CatchRecord **out_record)
 {
@@ -47,6 +56,7 @@ FindResult find_by_id(const CatchRecord records[], int count, int id,
     *out_record = NULL;
     if (count < 0 || count > MAX_RECORDS || (records == NULL && count > 0))
         return FIND_ERR_INVALID;
+
     for (int i = 0; i < count; i++)
     {
         if (records[i].id == id)
@@ -67,14 +77,14 @@ FindResult find_filter(const CatchRecord records[], int count, FindField field,
     if (out_match_count == NULL)
         return FIND_ERR_INVALID;
     *out_match_count = 0;
-    if (count < 0 || count > MAX_RECORDS || (records == NULL && count > 0))
+    if (count < 0 || count > MAX_RECORDS || (records == NULL && count > 0) ||
+        (field != FIND_FIELD_SPECIES && field != FIND_FIELD_SEA_AREA) ||
+        keyword == NULL || keyword_is_blank(keyword) != 0 ||
+        capacity < 0 || (matches == NULL && capacity > 0))
+    {
         return FIND_ERR_INVALID;
-    if (field != FIND_FIELD_SPECIES && field != FIND_FIELD_SEA_AREA)
-        return FIND_ERR_INVALID;
-    if (keyword == NULL || keyword_is_blank(keyword) != 0)
-        return FIND_ERR_INVALID;
-    if (capacity < 0 || (matches == NULL && capacity > 0))
-        return FIND_ERR_INVALID;
+    }
+
     for (int i = 0; i < count; i++)
     {
         const char *text = field == FIND_FIELD_SPECIES
@@ -89,11 +99,12 @@ FindResult find_filter(const CatchRecord records[], int count, FindField field,
         }
         matches[found++] = &records[i];
     }
+
     *out_match_count = found;
     return found == 0 ? FIND_ERR_NO_MATCH : FIND_OK;
 }
 
-/* left 应排在 right 前面：货值大者在前，相同按 id 小者在前。 */
+/* left 排在 right 前面：货值大者在前，相同按编号小者在前。 */
 static int comes_before(const CatchRecord *left, const CatchRecord *right)
 {
     double left_value = 0.0;
@@ -114,20 +125,24 @@ FindResult find_sort_by_value(const CatchRecord records[], int count,
     if (out_sorted_count == NULL)
         return FIND_ERR_INVALID;
     *out_sorted_count = 0;
-    if (count < 0 || count > MAX_RECORDS || (records == NULL && count > 0))
+    if (count < 0 || count > MAX_RECORDS || (records == NULL && count > 0) ||
+        capacity < 0 || (sorted == NULL && count > 0))
+    {
         return FIND_ERR_INVALID;
-    if (capacity < 0 || (sorted == NULL && count > 0))
-        return FIND_ERR_INVALID;
+    }
     if (capacity < count)
         return FIND_ERR_NO_CAPACITY;
+
     for (int i = 0; i < count; i++)
         sorted[i] = &records[i];
     for (int i = 0; i < count - 1; i++)
     {
         int best = i;
         for (int j = i + 1; j < count; j++)
+        {
             if (comes_before(sorted[j], sorted[best]) != 0)
                 best = j;
+        }
         if (best != i)
         {
             const CatchRecord *temp = sorted[i];
@@ -135,6 +150,39 @@ FindResult find_sort_by_value(const CatchRecord records[], int count,
             sorted[best] = temp;
         }
     }
+
     *out_sorted_count = count;
     return FIND_OK;
+}
+
+CalcResult calculate_vessel_total(const CatchRecord records[], int count,
+                                  const char *vessel_id,
+                                  int *out_record_count, double *out_total_value)
+{
+    int matched = 0;
+    double total = 0.0;
+
+    if (out_record_count == NULL || out_total_value == NULL)
+        return CALC_ERR_ARGUMENT;
+    *out_record_count = 0;
+    *out_total_value = 0.0;
+    if (count < 0 || count > MAX_RECORDS || (records == NULL && count > 0) ||
+        vessel_id == NULL || keyword_is_blank(vessel_id) != 0)
+    {
+        return CALC_ERR_ARGUMENT;
+    }
+
+    for (int i = 0; i < count; i++)
+    {
+        if (text_equals_trimmed(records[i].vessel_id, vessel_id) == 0)
+            continue;
+        total += records[i].weight_kg * records[i].unit_price;
+        matched++;
+    }
+    if (matched == 0)
+        return CALC_ERR_NO_RECORD;
+
+    *out_record_count = matched;
+    *out_total_value = total;
+    return CALC_OK;
 }
