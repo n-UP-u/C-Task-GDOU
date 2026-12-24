@@ -4,14 +4,72 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#ifndef ENABLE_VIRTUAL_TERMINAL_PROCESSING
+#define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
 #endif
+#endif
+
+static RGBColor theme_color = {0, 0, 0};
+static int color_available = 1;
+static int theme_enabled = 0;
+
+static void theme_color_on(void)
+{
+    if (color_available && theme_enabled)
+    {
+        printf("\x1b[38;2;%d;%d;%dm",
+               theme_color.r, theme_color.g, theme_color.b);
+    }
+}
+
+static void ansi_color_on(const char *code)
+{
+    if (color_available && theme_enabled)
+    {
+        printf("\x1b[%sm", code);
+    }
+}
+
+static void ansi_color_reset(void)
+{
+    if (color_available && theme_enabled)
+    {
+        printf("\x1b[0m");
+    }
+}
 
 void gui_init_console(void)
 {
 #ifdef _WIN32
     SetConsoleOutputCP(65001); /* 输出使用 UTF-8 */
     SetConsoleCP(65001);       /* 输入也使用 UTF-8 */
+    HANDLE handle = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD mode;
+    if (handle == INVALID_HANDLE_VALUE || !GetConsoleMode(handle, &mode) ||
+        !SetConsoleMode(handle, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+    {
+        color_available = 0;
+    }
 #endif
+}
+
+void gui_set_color(const RGBColor *color)
+{
+    if (color == NULL ||
+        color->r < 0 || color->r > 255 ||
+        color->g < 0 || color->g > 255 ||
+        color->b < 0 || color->b > 255)
+    {
+        gui_reset_color();
+        return;
+    }
+    theme_color = *color;
+    theme_enabled = 1;
+}
+
+void gui_reset_color(void)
+{
+    theme_enabled = 0;
 }
 
 static int read_line(const char *prompt, char *buf, int size)
@@ -57,14 +115,27 @@ static int read_double(const char *prompt, double *value)
 void gui_show_menu(void)
 {
     gui_init_console();
+    theme_color_on();
     printf("\n========== 湛江渔港渔获登记管理系统 ==========\n");
     printf("1. 录入渔获信息\n");
     printf("2. 记录管理（查询/修改/删除/排序）\n");
     printf("3. 按渔船编号统计\n");
     printf("4. 保存数据\n");
     printf("5. 从 CSV 文件导入\n");
+    printf("6. 设置\n");
     printf("0. 退出\n");
     printf("==============================================\n");
+    ansi_color_reset();
+}
+
+void gui_show_settings_menu(void)
+{
+    theme_color_on();
+    printf("\n-------------- 设置 --------------\n");
+    printf("1. 修改主题颜色\n");
+    printf("0. 返回主菜单\n");
+    printf("----------------------------------\n");
+    ansi_color_reset();
 }
 
 int gui_read_menu_choice(void)
@@ -72,11 +143,11 @@ int gui_read_menu_choice(void)
     int choice;
     while (1)
     {
-        if (!read_int("请选择菜单项(0-5)：", &choice))
+        if (!read_int("请选择菜单项(0-6)：", &choice))
         {
             return -1;
         }
-        if (choice >= MENU_EXIT && choice <= MENU_IMPORT_CSV)
+        if (choice >= MENU_EXIT && choice <= MENU_SETTINGS)
         {
             return choice;
         }
@@ -86,6 +157,7 @@ int gui_read_menu_choice(void)
 
 void gui_show_record_menu(void)
 {
+    theme_color_on();
     printf("\n---------- 显示所有信息 ----------\n");
     printf("1. 显示全部记录\n");
     printf("2. 按渔船编号查询\n");
@@ -96,6 +168,7 @@ void gui_show_record_menu(void)
     printf("7. 删除记录\n");
     printf("0. 返回主菜单\n");
     printf("----------------------------------\n");
+    ansi_color_reset();
 }
 
 int gui_read_record_choice(void)
@@ -245,7 +318,9 @@ void gui_show_result(const char *title, const char *const lines[], int n)
     }
     if (title != NULL)
     {
+        theme_color_on();
         printf("\n%s\n", title);
+        ansi_color_reset();
     }
     gui_show_records(lines, n);
 }
@@ -257,23 +332,32 @@ void gui_show_stats(const char *text)
         gui_show_no_match();
         return;
     }
-    printf("\n统计结果：\n%s\n", text);
+    theme_color_on();
+    printf("\n统计结果：\n");
+    ansi_color_reset();
+    printf("%s\n", text);
 }
 
 void gui_show_import_result(const char *path, int imported, int skipped)
 {
+    theme_color_on();
     printf("\nCSV 导入完成：%s\n", path);
+    ansi_color_reset();
     printf("成功导入：%d 条，跳过：%d 条。\n", imported, skipped);
 }
 
 void gui_show_success(const char *msg)
 {
+    ansi_color_on("32");
     printf("%s\n", msg == NULL ? "操作成功。" : msg);
+    ansi_color_reset();
 }
 
 void gui_show_failure(const char *msg)
 {
+    ansi_color_on("31");
     printf("%s\n", msg == NULL ? "操作失败。" : msg);
+    ansi_color_reset();
 }
 
 void gui_show_empty(void)

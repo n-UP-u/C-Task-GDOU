@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 
 #include "calculate.h"
+#include "color.h"
 #include "find.h"
 #include "gui.h"
 #include "input.h"
@@ -22,6 +23,7 @@ static CatchRecord records[MAX_RECORDS];
 static int record_count = 0;
 static int dirty = 0;
 static char data_path[1024];
+static char theme_path[1024];
 
 static int directory_exists(const char *path)
 {
@@ -69,6 +71,19 @@ static void resolve_data_path(char *out, size_t out_size)
             *slash = '\0';
     }
     snprintf(out, out_size, "%s", DATA_FILE);
+}
+
+static void resolve_theme_path(void)
+{
+    char *slash;
+    snprintf(theme_path, sizeof(theme_path), "%s", data_path);
+    slash = strrchr(theme_path, '/');
+    if (slash == NULL)
+        slash = strrchr(theme_path, '\\');
+    if (slash != NULL)
+        strcpy(slash + 1, "theme.txt");
+    else
+        snprintf(theme_path, sizeof(theme_path), "%s", COLOR_FILE);
 }
 
 static const char *storage_error_text(int code)
@@ -392,6 +407,48 @@ static void import_csv(void)
         gui_show_failure("导入的数据只在内存中，写入默认数据文件失败；请使用“保存数据”重试。");
 }
 
+static void change_theme_color(void)
+{
+    RGBColor current = {0, 0, 0};
+    int r, g, b;
+
+    if (color_load(theme_path, &current) == 0)
+        printf("当前主题颜色：R=%d G=%d B=%d\n", current.r, current.g, current.b);
+    else
+        printf("当前未设置主题颜色（使用终端默认颜色）。\n");
+
+    if (input_read_menu("请输入红色 R (0-255): ", 0, 255, &r) != INPUT_OK)
+        return;
+    if (input_read_menu("请输入绿色 G (0-255): ", 0, 255, &g) != INPUT_OK)
+        return;
+    if (input_read_menu("请输入蓝色 B (0-255): ", 0, 255, &b) != INPUT_OK)
+        return;
+
+    RGBColor color = {r, g, b};
+    if (color_save(theme_path, &color) != 0)
+    {
+        gui_show_failure("保存主题颜色失败，请检查 data 目录是否可写。");
+        return;
+    }
+    gui_set_color(&color);
+    gui_show_success("主题颜色已更新。");
+}
+
+static void run_settings_menu(void)
+{
+    int choice;
+    while (1)
+    {
+        gui_show_settings_menu();
+        if (input_read_menu("请选择(0-1)：", SET_EXIT, SET_CHANGE_COLOR, &choice) != INPUT_OK)
+            break;
+        if (choice == SET_EXIT)
+            break;
+        if (choice == SET_CHANGE_COLOR)
+            change_theme_color();
+    }
+}
+
 int main(void)
 {
     int choice;
@@ -399,6 +456,10 @@ int main(void)
 
     gui_init_console();
     resolve_data_path(data_path, sizeof(data_path));
+    resolve_theme_path();
+    RGBColor theme;
+    if (color_load(theme_path, &theme) == 0)
+        gui_set_color(&theme);
     int rc = storage_load(data_path, records, &record_count, &err_line);
     if (rc != STORAGE_OK)
     {
@@ -413,8 +474,8 @@ int main(void)
     while (1)
     {
         gui_show_menu();
-        INPUTSTATUS st = input_read_menu("请选择菜单项(0-5)：",
-                                         MENU_EXIT, MENU_IMPORT_CSV, &choice);
+        INPUTSTATUS st = input_read_menu("请选择菜单项(0-6)：",
+                                         MENU_EXIT, MENU_SETTINGS, &choice);
         if (st != INPUT_OK || choice == MENU_EXIT)
         {
             if (dirty && !save_to(data_path))
@@ -436,6 +497,7 @@ int main(void)
                 gui_show_success("保存成功。");
             break;
         case MENU_IMPORT_CSV: import_csv(); break;
+        case MENU_SETTINGS: run_settings_menu(); break;
         default: break;
         }
     }
