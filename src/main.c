@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -417,12 +418,11 @@ static void change_theme_color(void)
     else
         printf("当前未设置主题颜色（使用终端默认颜色）。\n");
 
-    if (input_read_menu("请输入红色 R (0-255): ", 0, 255, &r) != INPUT_OK)
+    if (!gui_input_rgb(&r, &g, &b))
+    {
+        gui_show_failure("颜色输入无效，请输入 0-255 的整数。");
         return;
-    if (input_read_menu("请输入绿色 G (0-255): ", 0, 255, &g) != INPUT_OK)
-        return;
-    if (input_read_menu("请输入蓝色 B (0-255): ", 0, 255, &b) != INPUT_OK)
-        return;
+    }
 
     RGBColor color = {r, g, b};
     if (color_save(theme_path, &color) != 0)
@@ -434,18 +434,42 @@ static void change_theme_color(void)
     gui_show_success("主题颜色已更新。");
 }
 
+static void reset_theme_color(void)
+{
+    errno = 0;
+    if (remove(theme_path) != 0 && errno != ENOENT)
+    {
+        gui_show_failure("删除主题文件失败，无法恢复默认颜色。");
+        return;
+    }
+    gui_reset_text_color();
+    gui_show_success("已恢复默认颜色。");
+}
+
 static void run_settings_menu(void)
 {
     int choice;
     while (1)
     {
         gui_show_settings_menu();
-        if (input_read_menu("请选择(0-1)：", SET_EXIT, SET_CHANGE_COLOR, &choice) != INPUT_OK)
+        if (input_read_menu("请选择(0-3)：", SET_EXIT, SET_ACKNOWLEDGEMENTS, &choice) != INPUT_OK)
             break;
-        if (choice == SET_EXIT)
-            break;
-        if (choice == SET_CHANGE_COLOR)
+        switch (choice)
+        {
+        case SET_EXIT:
+            return;
+        case SET_CHANGE_COLOR:
             change_theme_color();
+            break;
+        case SET_RESET_COLOR:
+            reset_theme_color();
+            break;
+        case SET_ACKNOWLEDGEMENTS:
+            gui_show_acknowledgements();
+            break;
+        default:
+            break;
+        }
     }
 }
 

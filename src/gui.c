@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "gui.h"
+#include "input.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -12,6 +13,11 @@
 static RGBColor theme_color = {0, 0, 0};
 static int color_available = 1;
 static int theme_enabled = 0;
+
+static const char *ACKNOWLEDGEMENT_TEXT =
+    "创作者：陈扬帆,陈振华,龚星宇,李尔玄,黎昊扬,谢瑾翰(排名不分先后)\n"
+    "感谢指导老师对本项目的悉心指导\n"
+    "神秘数字:23333333\n";
 
 static void theme_color_on(void)
 {
@@ -72,6 +78,23 @@ void gui_reset_color(void)
     theme_enabled = 0;
 }
 
+int gui_set_text_color(int r, int g, int b)
+{
+    RGBColor color;
+    if (r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255)
+        return 0;
+    color.r = r;
+    color.g = g;
+    color.b = b;
+    gui_set_color(&color);
+    return 1;
+}
+
+void gui_reset_text_color(void)
+{
+    gui_reset_color();
+}
+
 static int read_line(const char *prompt, char *buf, int size)
 {
     printf("%s", prompt);
@@ -89,6 +112,7 @@ static int read_line(const char *prompt, char *buf, int size)
         }
     }
     buf[strcspn(buf, "\r\n")] = '\0';
+    input_handle_secret(buf);
     return 1;
 }
 
@@ -132,10 +156,45 @@ void gui_show_settings_menu(void)
 {
     theme_color_on();
     printf("\n-------------- 设置 --------------\n");
-    printf("1. 修改主题颜色\n");
+    printf("1. 修改字体颜色\n");
+    printf("2. 恢复默认颜色\n");
+    printf("3. 致谢\n");
     printf("0. 返回主菜单\n");
     printf("----------------------------------\n");
     ansi_color_reset();
+}
+
+int gui_read_settings_choice(void)
+{
+    int choice;
+    while (1)
+    {
+        if (!read_int("请选择(0-3)：", &choice))
+            return -1;
+        if (choice >= SET_EXIT && choice <= SET_ACKNOWLEDGEMENTS)
+            return choice;
+        printf("输入无效，请重新选择。\n");
+    }
+}
+
+void gui_show_acknowledgements(void)
+{
+    theme_color_on();
+    printf("\n---------- 致谢 ----------\n");
+    ansi_color_reset();
+    printf("%s", ACKNOWLEDGEMENT_TEXT);
+    printf("--------------------------\n");
+}
+
+int gui_input_rgb(int *r, int *g, int *b)
+{
+    if (!read_int("R(0-255)：", r) || *r < 0 || *r > 255 ||
+        !read_int("G(0-255)：", g) || *g < 0 || *g > 255 ||
+        !read_int("B(0-255)：", b) || *b < 0 || *b > 255)
+    {
+        return 0;
+    }
+    return 1;
 }
 
 int gui_read_menu_choice(void)
@@ -372,8 +431,12 @@ void gui_show_no_match(void)
 
 void gui_pause(void)
 {
-    char line[8];
+    char line[32];
     printf("按回车键继续...");
     fflush(stdout);
-    fgets(line, sizeof(line), stdin);
+    if (fgets(line, sizeof(line), stdin) != NULL)
+    {
+        line[strcspn(line, "\r\n")] = '\0';
+        input_handle_secret(line);
+    }
 }

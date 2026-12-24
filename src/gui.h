@@ -15,6 +15,8 @@
 /* 设置子菜单编号 */
 #define SET_EXIT 0
 #define SET_CHANGE_COLOR 1
+#define SET_RESET_COLOR 2
+#define SET_ACKNOWLEDGEMENTS 3
 
 /* “显示所有信息”子菜单编号 */
 #define REC_EXIT 0
@@ -33,10 +35,17 @@ void gui_init_console(void);
 void gui_set_color(const RGBColor *color);
 void gui_reset_color(void);
 
+/* 兼容新接口：设置/恢复终端颜色、读取 RGB、读取设置菜单选择 */
+int gui_set_text_color(int r, int g, int b);
+void gui_reset_text_color(void);
+int gui_input_rgb(int *r, int *g, int *b);
+
 void gui_show_menu(void);
 int gui_read_menu_choice(void);
 
 void gui_show_settings_menu(void);
+int gui_read_settings_choice(void);
+void gui_show_acknowledgements(void);
 
 void gui_show_record_menu(void);
 int gui_read_record_choice(void);
