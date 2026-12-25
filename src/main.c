@@ -45,7 +45,7 @@ static const char *storage_error_text(int code)
     }
 }
 
-static int save_to(const char *path)
+static int save_to(const char *path, const char *failure_msg)
 {
     int rc = storage_save(path, records, record_count);
     if (rc == STORAGE_OK)
@@ -54,7 +54,12 @@ static int save_to(const char *path)
         return 1;
     }
     char msg[1400];
-    snprintf(msg, sizeof(msg), "保存失败：%s（%s）", path, storage_error_text(rc));
+    if (failure_msg != NULL)
+        snprintf(msg, sizeof(msg), "%s（%s）", failure_msg,
+                 storage_error_text(rc));
+    else
+        snprintf(msg, sizeof(msg), "保存失败：%s（%s）", path,
+                 storage_error_text(rc));
     gui_show_failure(msg);
     return 0;
 }
@@ -65,16 +70,15 @@ static void commit(const char *success_msg)
     if (!auto_save_enabled)
     {
         gui_show_success(success_msg);
-        printf("自动保存已关闭，修改尚未写入文件；请使用“保存数据”。\n");
+        gui_show_warning("自动保存已关闭，修改尚未写入文件；请使用“保存数据”。");
         return;
     }
-    if (save_to(data_path))
+    if (save_to(data_path,
+                "操作已在内存中生效，但自动保存失败；请使用“保存数据”重试。"))
     {
         gui_show_success(success_msg);
-        printf("已自动保存。\n");
+        gui_show_success("已自动保存。");
     }
-    else
-        gui_show_failure("操作已在内存中生效，但自动保存失败；请使用“保存数据”重试。");
 }
 
 static int codepoint_width(unsigned int cp)
@@ -299,7 +303,7 @@ static void add_record(void)
     int new_id = 0;
     if (input_read_catch_record(&rec) != INPUT_OK)
     {
-        gui_show_failure("添加已取消。");
+        gui_show_warning("添加已取消。");
         return;
     }
     ResultCode rc = record_add(records, &record_count, rec, &new_id);
@@ -347,7 +351,7 @@ static void query_by_id(void)
     }
     char msg[128];
     snprintf(msg, sizeof(msg), "未找到编号为 %d 的记录。", id);
-    gui_show_failure(msg);
+    gui_show_warning(msg);
 }
 
 static void filter_records(void)
@@ -391,14 +395,14 @@ static void sort_and_show(void)
         return;
     }
 
-    printf("\n排序字段：\n");
+    gui_show_warningf("\n排序字段：");
     for (int i = 0; i < TABLE_COLUMN_COUNT; i++)
-        printf("%d. %s\n", i + 1, table_headings[i]);
+        gui_show_warningf("%d. %s", i + 1, table_headings[i]);
     if (input_read_menu("请选择(1-8)：", SORT_FIELD_ID, SORT_FIELD_VALUE,
                         &field_choice) != INPUT_OK)
         return;
 
-    printf("排序方向：\n1. 升序\n2. 降序\n");
+    gui_show_warning("排序方向：\n1. 升序\n2. 降序");
     if (input_read_menu("请选择(1-2)：", SORT_ASCENDING, SORT_DESCENDING,
                         &order_choice) != INPUT_OK)
         return;
@@ -449,7 +453,7 @@ static void modify_record(void)
     {
         char msg[128];
         snprintf(msg, sizeof(msg), "未找到编号为 %d 的记录，无法修改。", id);
-        gui_show_failure(msg);
+        gui_show_warning(msg);
         return;
     }
     show_one(old, "将修改以下记录，请重新输入全部字段：");
@@ -457,7 +461,7 @@ static void modify_record(void)
     CatchRecord rec = {0};
     if (input_read_catch_record(&rec) != INPUT_OK)
     {
-        gui_show_failure("修改已取消，原记录未改动。");
+        gui_show_warning("修改已取消，原记录未改动。");
         return;
     }
     ResultCode rc = record_modify(records, record_count, id, rec);
@@ -480,7 +484,7 @@ static void delete_record(void)
     {
         char msg[128];
         snprintf(msg, sizeof(msg), "未找到编号为 %d 的记录，无法删除。", id);
-        gui_show_failure(msg);
+        gui_show_warning(msg);
         return;
     }
     show_one(old, "将删除以下记录：");
@@ -489,7 +493,7 @@ static void delete_record(void)
         return;
     if (answer[0] != 'y' && answer[0] != 'Y')
     {
-        printf("已取消删除。\n");
+        gui_show_warning("已取消删除。");
         return;
     }
     ResultCode rc = record_delete(records, &record_count, id);
@@ -570,9 +574,10 @@ static void import_csv(void)
     dirty = 1;
     gui_show_import_result(path, n);
     if (!auto_save_enabled)
-        printf("自动保存已关闭，导入结果尚未写入文件；请使用“保存数据”。\n");
-    else if (!save_to(data_path))
-        gui_show_failure("导入的数据只在内存中，写入默认数据文件失败；请使用“保存数据”重试。");
+        gui_show_warning("自动保存已关闭，导入结果尚未写入文件；请使用“保存数据”。");
+    else
+        (void)save_to(data_path,
+                      "导入的数据只在内存中，写入默认数据文件失败；请使用“保存数据”重试。");
 }
 
 static void change_theme_color(void)
@@ -581,13 +586,14 @@ static void change_theme_color(void)
     int r, g, b;
 
     if (color_load(theme_path, &current) == 0)
-        printf("当前主题颜色：R=%d G=%d B=%d\n", current.r, current.g, current.b);
+        gui_show_warningf("当前主题颜色：R=%d G=%d B=%d",
+                          current.r, current.g, current.b);
     else
-        printf("当前未设置主题颜色（使用终端默认颜色）。\n");
+        gui_show_warning("当前未设置主题颜色（使用终端默认颜色）。");
 
     if (input_read_rgb(&r, &g, &b) != INPUT_OK)
     {
-        gui_show_failure("颜色输入已取消。");
+        gui_show_warning("颜色输入已取消。");
         return;
     }
 
@@ -626,14 +632,13 @@ static void toggle_auto_save(void)
     auto_save_enabled = new_state;
     if (!auto_save_enabled)
     {
-        gui_show_success("自动保存已关闭；修改仅在内存中，请使用“保存数据”。");
+        gui_show_warning("自动保存已关闭；修改仅在内存中，请使用“保存数据”。");
         return;
     }
-    if (was_dirty && !save_to(data_path))
-    {
-        gui_show_failure("自动保存已开启，但当前未保存数据写入失败；请使用“保存数据”重试。");
+    if (was_dirty &&
+        !save_to(data_path,
+                 "自动保存已开启，但当前未保存数据写入失败；请使用“保存数据”重试。"))
         return;
-    }
     gui_show_success(was_dirty ? "自动保存已开启，当前数据已保存。" : "自动保存已开启。");
 }
 
@@ -675,7 +680,7 @@ static int handle_exit_request(INPUTSTATUS st, int choice)
     {
         if (dirty && auto_save_enabled)
         {
-            if (!save_to(data_path))
+            if (!save_to(data_path, NULL))
                 return -1;
         }
         else if (dirty)
@@ -688,7 +693,7 @@ static int handle_exit_request(INPUTSTATUS st, int choice)
     if (choice != MENU_EXIT || !dirty)
         return 1;
     if (auto_save_enabled)
-        return save_to(data_path) ? 1 : 0;
+        return save_to(data_path, NULL) ? 1 : 0;
 
     st = input_read_text("有未保存的修改。输入 y 保存并退出，n 放弃并退出，其他内容取消退出: ",
                          answer, sizeof(answer));
@@ -699,17 +704,17 @@ static int handle_exit_request(INPUTSTATUS st, int choice)
     }
     if (answer[0] == 'y' || answer[0] == 'Y')
     {
-        if (!save_to(data_path))
+        if (!save_to(data_path, NULL))
             return 0;
         gui_show_success("保存成功。");
         return 1;
     }
     if (answer[0] == 'n' || answer[0] == 'N')
     {
-        printf("已放弃未保存的修改。\n");
+        gui_show_warning("已放弃未保存的修改。");
         return 1;
     }
-    printf("已取消退出。\n");
+    gui_show_warning("已取消退出。");
     return 0;
 }
 
@@ -760,7 +765,7 @@ int main(void)
         case MENU_RECORD_MANAGE: run_record_menu(); break;
         case MENU_STAT: show_boat_stats(); break;
         case MENU_SAVE:
-            if (save_to(data_path))
+            if (save_to(data_path, NULL))
                 gui_show_success("保存成功。");
             break;
         case MENU_IMPORT_CSV: import_csv(); break;
@@ -768,6 +773,6 @@ int main(void)
         default: break;
         }
     }
-    printf("已退出。\n");
+    gui_show_success("已退出。");
     return 0;
 }

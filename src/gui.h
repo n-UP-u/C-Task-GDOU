@@ -36,6 +36,11 @@ void gui_init_console(void);
 void gui_set_color(const RGBColor *color);
 void gui_reset_color(void);
 
+/* 输出黄色输入提示并刷新，或输出一行黄色提示。 */
+void gui_prompt(const char *prompt);
+void gui_show_warning(const char *msg);
+void gui_show_warningf(const char *format, ...);
+
 void gui_show_menu(void);
 
 void gui_show_settings_menu(int auto_save_enabled);
