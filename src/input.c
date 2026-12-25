@@ -1,5 +1,6 @@
 #include "input.h"
 #include "config.h"
+#include "gui.h"
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>  /*字符判断*/
@@ -132,8 +133,7 @@ INPUTSTATUS input_read_menu(const char *prompt, int min_val, int max_val, int *o
     char line[LINE_BUF_SIZE];
     while (1)
     { /*只有两个地方可以退出，返回INPUT_EOF或INPUT_OK。*/
-        printf("%s", prompt);
-        fflush(stdout); /*强制刷新标准输出缓冲区的函数，printf会先把内容放进输出缓冲区里面*/
+        gui_prompt(prompt);
 
         int too_long = 0;
         INPUTSTATUS st = read_line_safe(line, sizeof(line), &too_long);
@@ -142,7 +142,7 @@ INPUTSTATUS input_read_menu(const char *prompt, int min_val, int max_val, int *o
 
         if (too_long || is_blank(line))
         {
-            printf("输入不能为空或过长，请重新输入。\n");
+            gui_show_warning("输入不能为空或过长，请重新输入。");
             continue;
         }
 
@@ -152,12 +152,13 @@ INPUTSTATUS input_read_menu(const char *prompt, int min_val, int max_val, int *o
 
         if (end == line || *end != '\0' || errno == ERANGE)
         {
-            printf("请输入合法数字。\n");
+            gui_show_warning("请输入合法数字。");
             continue;
         }
         if (v < min_val || v > max_val)
         {
-            printf("输入越界，请输入 %d 到 %d 之间的数字。\n", min_val, max_val);
+            gui_show_warningf("输入越界，请输入 %d 到 %d 之间的数字。",
+                              min_val, max_val);
             continue;
         }
 
@@ -177,8 +178,7 @@ static INPUTSTATUS input_read_positive_double(const char *prompt, double *out)
     char line[LINE_BUF_SIZE];
     while (1)
     {
-        printf("%s", prompt);
-        fflush(stdout);
+        gui_prompt(prompt);
 
         int too_long = 0;
         INPUTSTATUS st = read_line_safe(line, sizeof(line), &too_long);
@@ -187,7 +187,7 @@ static INPUTSTATUS input_read_positive_double(const char *prompt, double *out)
 
         if (too_long || is_blank(line))
         {
-            printf("输入不能为空或过长，请重新输入。\n");
+            gui_show_warning("输入不能为空或过长，请重新输入。");
             continue;
         }
 
@@ -197,17 +197,17 @@ static INPUTSTATUS input_read_positive_double(const char *prompt, double *out)
 
         if (end == line || *end != '\0' || errno == ERANGE || !isfinite(v))
         {
-            printf("请输入合法数值。\n");
+            gui_show_warning("请输入合法数值。");
             continue;
         }
         if (v <= 0)
         {
-            printf("数值必须大于0，请重新输入。\n");
+            gui_show_warning("数值必须大于0，请重新输入。");
             continue;
         }
         if (v > 1000000000000.0)
         {
-            printf("数值过大，请重新输入。\n");
+            gui_show_warning("数值过大，请重新输入。");
             continue;
         }
 
@@ -236,8 +236,7 @@ INPUTSTATUS input_read_text(const char *prompt, char *buf, size_t buf_size)
 
     while (1)
     {
-        printf("%s", prompt);
-        fflush(stdout);
+        gui_prompt(prompt);
 
         int too_long = 0;
         INPUTSTATUS st = read_line_safe(line, sizeof(line), &too_long);
@@ -246,12 +245,12 @@ INPUTSTATUS input_read_text(const char *prompt, char *buf, size_t buf_size)
 
         if (too_long)
         {
-            printf("输入超长，请重新输入。\n");
+            gui_show_warning("输入超长，请重新输入。");
             continue;
         }
         if (is_blank(line))
         {
-            printf("输入不能为空，请重新输入。\n");
+            gui_show_warning("输入不能为空，请重新输入。");
             continue;
         }
 
@@ -265,13 +264,14 @@ INPUTSTATUS input_read_text(const char *prompt, char *buf, size_t buf_size)
 
         if (*start == '\0')
         {
-            printf("输入不能为空，请重新输入。\n");
+            gui_show_warning("输入不能为空，请重新输入。");
             continue;
         }
 
         if (strlen(start) >= buf_size)
         {
-            printf("文本超过最大长度(%zu)，请重新输入。\n", buf_size - 1);
+            gui_show_warningf("文本超过最大长度(%zu)，请重新输入。",
+                              buf_size - 1);
             continue;
         }
 
@@ -286,8 +286,7 @@ static INPUTSTATUS input_read_date(const char *prompt, char *buf, size_t buf_siz
 
     while (1)
     {
-        printf("%s", prompt);
-        fflush(stdout);
+        gui_prompt(prompt);
 
         int too_long = 0;
         INPUTSTATUS st = read_line_safe(line, sizeof(line), &too_long);
@@ -296,19 +295,19 @@ static INPUTSTATUS input_read_date(const char *prompt, char *buf, size_t buf_siz
 
         if (too_long || is_blank(line))
         {
-            printf("日期不能为空或过长，请重新输入。\n");
+            gui_show_warning("日期不能为空或过长，请重新输入。");
             continue;
         }
 
         if (!record_is_valid_date(line))
         {
-            printf("日期非法，请按 YYYY-MM-DD 输入真实日期。\n");
+            gui_show_warning("日期非法，请按 YYYY-MM-DD 输入真实日期。");
             continue;
         }
 
         if (strlen(line) >= buf_size)
         {
-            printf("日期缓冲区不足。\n");
+            gui_show_warning("日期缓冲区不足。");
             continue;
         }
 
@@ -355,7 +354,8 @@ INPUTSTATUS input_read_catch_record(CatchRecord *rec)
         ResultCode rc = record_validate(rec);
         if (rc != RESULT_OK)
         {
-            printf("统一校验未通过(%s),请重新输入。\n", input_result_message(rc));
+            gui_show_warningf("统一校验未通过(%s),请重新输入。",
+                              input_result_message(rc));
             continue;
         }
 
