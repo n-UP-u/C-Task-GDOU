@@ -261,6 +261,7 @@ void gui_show_acknowledgements(void)
     printf("\n---------- 致谢 ----------\n");
     ansi_color_reset();
     printf("%s", ACKNOWLEDGEMENT_TEXT);
+    theme_color_on();
     printf("--------------------------\n");
 }
 
